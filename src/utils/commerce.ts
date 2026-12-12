@@ -308,11 +308,7 @@ export function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
-<<<<<<< HEAD
-export const CUSTOM_SKIN_PRICE_INR = 99;
-=======
 export const CUSTOM_SKIN_PRICE_INR = 249;
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
 
 export function isValidCustomUploadUrl(raw: string): boolean {
   const trimmed = raw.trim();
