@@ -8,7 +8,15 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { auth, authFetch, logOut, signInWithGoogle } from '../lib/firebase';
+import {
+  auth,
+  authFetch,
+  clearLocalAdminToken,
+  getLocalAdminToken,
+  logOut,
+  setLocalAdminToken,
+  signInWithGoogle,
+} from '../lib/firebase';
 import { useStore } from '../context/StoreContext';
 import type {
   Category,
@@ -35,6 +43,11 @@ type AdminTab = 'products' | 'orders' | 'content' | 'settings';
 export function AdminPage() {
   const { refreshStorefront } = useStore();
   const [user, setUser] = useState<User | null>(null);
+  const [localAdminEmail, setLocalAdminEmail] = useState<string | null>(null);
+  const [localLoginEnabled, setLocalLoginEnabled] = useState(false);
+  const [localEmailInput, setLocalEmailInput] = useState('');
+  const [localPasswordInput, setLocalPasswordInput] = useState('');
+  const [localSigningIn, setLocalSigningIn] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -63,7 +76,7 @@ export function AdminPage() {
   const [pSubtitle, setPSubtitle] = useState('');
   const [pDesc, setPDesc] = useState('');
   const [pCategory, setPCategory] = useState('minimal');
-  const [pPrice, setPPrice] = useState('199');
+  const [pPrice, setPPrice] = useState('99');
   const [pOrigPrice, setPOrigPrice] = useState('');
   const [pInventory, setPInventory] = useState('50');
   const [pBadge, setPBadge] = useState('');
@@ -122,12 +135,45 @@ export function AdminPage() {
   }, []);
 
   useEffect(() => {
+    fetch('/api/admin/auth-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setLocalLoginEnabled(Boolean(data.localLoginEnabled));
+      })
+      .catch(() => {
+        // Ignore auth-config fetch errors
+      });
+
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthError(null);
       if (!nextUser) {
-        setIsAdmin(false);
-        setAuthReady(true);
+        const localToken = getLocalAdminToken();
+        if (!localToken) {
+          setLocalAdminEmail(null);
+          setIsAdmin(false);
+          setAuthReady(true);
+          return;
+        }
+        try {
+          const res = await authFetch('/api/admin/me');
+          if (!res.ok) {
+            clearLocalAdminToken();
+            setLocalAdminEmail(null);
+            setIsAdmin(false);
+          } else {
+            const me = await res.json();
+            setLocalAdminEmail(me.email || null);
+            setIsAdmin(true);
+            await loadDashboard();
+          }
+        } catch {
+          clearLocalAdminToken();
+          setLocalAdminEmail(null);
+          setIsAdmin(false);
+        } finally {
+          setAuthReady(true);
+        }
         return;
       }
       try {
@@ -137,6 +183,8 @@ export function AdminPage() {
           setIsAdmin(false);
           setAuthError(data.error || 'Signed-in account does not have admin access.');
         } else {
+          clearLocalAdminToken();
+          setLocalAdminEmail(null);
           setIsAdmin(true);
           await loadDashboard();
         }
@@ -159,13 +207,57 @@ export function AdminPage() {
     }
   };
 
+  const handleLocalSignIn = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setLocalSigningIn(true);
+    try {
+      const res = await fetch('/api/admin/local-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: localEmailInput.trim(),
+          password: localPasswordInput,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        setAuthError(data.error || 'Local admin sign-in failed.');
+        return;
+      }
+      setLocalAdminToken(data.token);
+      const meRes = await authFetch('/api/admin/me');
+      if (!meRes.ok) {
+        clearLocalAdminToken();
+        const meErr = await meRes.json().catch(() => ({}));
+        setAuthError(meErr.error || 'Unable to verify local admin session.');
+        return;
+      }
+      const me = await meRes.json();
+      setLocalAdminEmail(me.email || data.email);
+      setLocalPasswordInput('');
+      setIsAdmin(true);
+      await loadDashboard();
+    } catch {
+      setAuthError('Unable to reach local admin authentication endpoint.');
+    } finally {
+      setLocalSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await logOut();
+    setLocalAdminEmail(null);
+    setIsAdmin(false);
+  };
+
   const resetProductForm = () => {
     setEditingId(null);
     setPName('');
     setPSubtitle('');
     setPDesc('');
     setPCategory(categories[0]?.slug || 'minimal');
-    setPPrice('199');
+    setPPrice('99');
     setPOrigPrice('');
     setPInventory('50');
     setPBadge('');
@@ -305,7 +397,9 @@ export function AdminPage() {
     );
   }
 
-  if (!user || !isAdmin) {
+  const activeEmail = user?.email || localAdminEmail;
+
+  if ((!user && !localAdminEmail) || !isAdmin) {
     return (
       <div className="max-w-lg mx-auto px-4 py-20 text-[#670626]">
         <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-8 space-y-5 text-center">
@@ -316,7 +410,7 @@ export function AdminPage() {
             TAPDILLI Admin Dashboard
           </h1>
           <p className="text-sm text-[#4E0A20]">
-            Sign in with the store owner Google account to manage metro skins, orders, tracking details, homepage content, and shipping settings.
+            Sign in with the store owner account to manage metro skins, orders, tracking details, homepage content, and shipping settings.
           </p>
 
           {authError && (
@@ -325,23 +419,70 @@ export function AdminPage() {
             </div>
           )}
 
-          {!user ? (
-            <button
-              type="button"
-              onClick={handleSignIn}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer"
-            >
-              <LogIn className="w-4 h-4" aria-hidden="true" />
-              <span>Sign In with Google</span>
-            </button>
+          {!user && !localAdminEmail ? (
+            <div className="space-y-5">
+              <button
+                type="button"
+                onClick={handleSignIn}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Sign In with Google</span>
+              </button>
+
+              {localLoginEnabled && (
+                <form
+                  onSubmit={handleLocalSignIn}
+                  className="pt-5 border-t border-[#670626]/15 space-y-3 text-left"
+                >
+                  <p className="text-xs uppercase tracking-[0.14em] text-[#7A1F3C] font-semibold text-center">
+                    Or sign in with local admin credentials
+                  </p>
+                  <div>
+                    <label className="block text-xs font-medium text-[#670626] mb-1">
+                      Admin Email
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={localEmailInput}
+                      onChange={(e) => setLocalEmailInput(e.target.value)}
+                      placeholder="owner@example.com"
+                      className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-sm text-[#670626]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#670626] mb-1">
+                      Local Admin Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={localPasswordInput}
+                      onChange={(e) => setLocalPasswordInput(e.target.value)}
+                      placeholder="Enter ADMIN_PASSWORD from .env"
+                      className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-sm text-[#670626]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={localSigningIn}
+                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-white border border-[#670626]/30 text-[#670626] text-sm font-medium hover:border-[#670626] transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <LogIn className="w-4 h-4" aria-hidden="true" />
+                    <span>{localSigningIn ? 'Signing in...' : 'Sign In Locally'}</span>
+                  </button>
+                </form>
+              )}
+            </div>
           ) : (
             <div className="space-y-3">
               <p className="text-xs text-[#7A1F3C]">
-                Signed in as {user.email}
+                Signed in as {activeEmail}
               </p>
               <button
                 type="button"
-                onClick={() => logOut()}
+                onClick={handleSignOut}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-[#670626]/25 text-xs font-medium text-[#670626] hover:border-[#670626] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
@@ -359,7 +500,7 @@ export function AdminPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#670626]/15 pb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
-            Store Management · {user.email}
+            Store Management · {activeEmail}
           </p>
           <h1 className="font-display text-3xl font-semibold tracking-tight mt-1">
             TAPDILLI Admin
@@ -367,7 +508,7 @@ export function AdminPage() {
         </div>
         <button
           type="button"
-          onClick={() => logOut()}
+          onClick={handleSignOut}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FFF5F7] border border-[#670626]/25 text-xs font-medium text-[#670626] hover:border-[#670626] cursor-pointer self-start"
         >
           <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
