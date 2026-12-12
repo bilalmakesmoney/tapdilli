@@ -444,7 +444,11 @@ export function Layout({ children }: { children: ReactNode }) {
                     Your bag is empty
                   </p>
                   <p className="text-sm text-[#7A1F3C] mt-1 max-w-xs">
+<<<<<<< HEAD
                     Explore precision-cut matte metro card skins starting at ₹99.
+=======
+                    Explore precision-cut matte metro card skins starting at ₹189.
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
                   </p>
                   <button
                     type="button"

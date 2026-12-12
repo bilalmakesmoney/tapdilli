@@ -157,7 +157,11 @@ test('sanitizeSafeUrl blocks javascript schemes and converts YouTube links', () 
 });
 
 test('custom upload validation accepts valid PNG magic bytes and rejects spoofed or invalid URLs', () => {
+<<<<<<< HEAD
   assert.equal(CUSTOM_SKIN_PRICE_INR, 99);
+=======
+  assert.equal(CUSTOM_SKIN_PRICE_INR, 249);
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
   assert.equal(isValidCustomUploadUrl('/uploads/custom_17123456_abcd1234.png'), true);
   assert.equal(isValidCustomUploadUrl('/uploads/../etc/passwd.png'), false);
   assert.equal(isValidCustomUploadUrl('https://evil.example/a.png'), false);

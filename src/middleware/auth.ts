@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 import crypto from 'node:crypto';
+=======
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
 import type { Request, Response, NextFunction } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { eq } from 'drizzle-orm';
@@ -12,6 +15,7 @@ export interface AuthRequest extends Request {
 }
 
 const DEFAULT_ADMIN_EMAIL = 'mb7899011@gmail.com';
+<<<<<<< HEAD
 const LOCAL_TOKEN_PREFIX = 'local.';
 const LOCAL_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_SIGNING_KEY = crypto.randomBytes(32).toString('hex');
@@ -93,6 +97,8 @@ export function verifyLocalAdminToken(token: string): LocalAdminPayload | null {
     return null;
   }
 }
+=======
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
 
 export function isConfiguredAdminEmail(email?: string): boolean {
   if (!email) return false;
@@ -120,6 +126,7 @@ export const requireAuth = async (
     return;
   }
 
+<<<<<<< HEAD
   if (token.startsWith(LOCAL_TOKEN_PREFIX)) {
     const localSession = verifyLocalAdminToken(token);
     if (!localSession) {
@@ -134,6 +141,8 @@ export const requireAuth = async (
     return;
   }
 
+=======
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
   try {
     req.user = await adminAuth.verifyIdToken(token);
     next();

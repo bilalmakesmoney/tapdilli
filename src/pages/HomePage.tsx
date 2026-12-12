@@ -44,9 +44,15 @@ export function HomePage() {
   const [revSubmitting, setRevSubmitting] = useState(false);
   const [revMessage, setRevMessage] = useState<string | null>(null);
 
+<<<<<<< HEAD
   const trendingProducts = products.filter((p) => p.isTrending || p.isBestseller).slice(0, 4);
   const showcaseProducts = trendingProducts.length > 0 ? trendingProducts : products.slice(0, 4);
   const featuredCategories = getLatestSkinPerCategory(categories, products).slice(0, 4);
+=======
+  const trendingProducts = products.filter((p) => p.isTrending || p.isBestseller).slice(0, 8);
+  const showcaseProducts = trendingProducts.length > 0 ? trendingProducts : products.slice(0, 4);
+  const featuredCategories = getLatestSkinPerCategory(categories, products);
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
   const instagramShowcase = getMostSoldShowcaseProducts(products, soldCounts, 4);
   const generalFaqs = faqs.filter((f) => f.category !== 'application').slice(0, 8);
 

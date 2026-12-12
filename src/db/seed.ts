@@ -162,8 +162,13 @@ async function runSeed(): Promise<void> {
           description:
             'Inspired by modernist New Delhi colonnades and stepwell geometry. Die-cut to 0.18mm thickness with precision chip cutout so your card glides smoothly through every AFC gate and wallet slot.',
           categorySlug: 'minimal',
+<<<<<<< HEAD
           priceInr: 99,
           originalPriceInr: null,
+=======
+          priceInr: 199,
+          originalPriceInr: 249,
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
           images: [IMG_OXBLOOD, HERO_BLUSH],
           backPreviewImage: IMG_HOWTO_BLUSH,
           variants: ['Matte Vinyl (Half Chip)', 'Matte Vinyl (Full Cover)', 'Textured Grip'],
@@ -182,7 +187,11 @@ async function runSeed(): Promise<void> {
           description:
             'Clean geometric pass graphics paired with refined transit typography in deep maroon ink on warm ivory matte vinyl with air-release adhesive channels.',
           categorySlug: 'typography',
+<<<<<<< HEAD
           priceInr: 99,
+=======
+          priceInr: 199,
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
           originalPriceInr: null,
           images: [IMG_HERITAGE_SCRIPT, HERO_BLUSH],
           backPreviewImage: IMG_HOWTO_BLUSH,
@@ -202,8 +211,13 @@ async function runSeed(): Promise<void> {
           description:
             'Precision modular grid geometry in deep burgundy ink over a soft blush matte finish. Built for commuters who keep their everyday carry sharp, tonal, and unmistakable.',
           categorySlug: 'geometric',
+<<<<<<< HEAD
           priceInr: 99,
           originalPriceInr: null,
+=======
+          priceInr: 229,
+          originalPriceInr: 279,
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
           images: [IMG_ROSE_ATELIER, HERO_BLUSH],
           backPreviewImage: IMG_HOWTO_BLUSH,
           variants: ['Matte Vinyl (Half Chip)', 'Matte Vinyl (Full Cover)', 'Satin Shield'],
@@ -222,7 +236,11 @@ async function runSeed(): Promise<void> {
           description:
             'Rich deep burgundy matte vinyl accented with crisp hairline angles. Resists fingerprint smudges, pocket scuffing, and monsoon humidity without peeling at the corners.',
           categorySlug: 'stealth',
+<<<<<<< HEAD
           priceInr: 99,
+=======
+          priceInr: 219,
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
           originalPriceInr: null,
           images: [IMG_KASHMERE_EDITORIAL, IMG_OXBLOOD],
           backPreviewImage: IMG_HOWTO_BLUSH,
@@ -242,8 +260,13 @@ async function runSeed(): Promise<void> {
           description:
             'Minimalist tonal blush matte finish designed for clean, subtle everyday carry. Engineered for DMRC smart cards, NCMC transit cards, and standard contactless cards.',
           categorySlug: 'minimal',
+<<<<<<< HEAD
           priceInr: 99,
           originalPriceInr: null,
+=======
+          priceInr: 189,
+          originalPriceInr: 229,
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
           images: [HERO_BLUSH, IMG_ROSE_ATELIER],
           backPreviewImage: IMG_HOWTO_BLUSH,
           variants: ['Matte Vinyl (Half Chip)', 'Matte Vinyl (Full Cover)'],
@@ -262,8 +285,13 @@ async function runSeed(): Promise<void> {
           description:
             'Curated bundle featuring deep burgundy check, ivory linework, and dusty rose matte skins—ideal for pairing a primary DMRC card with NCMC or office access cards.',
           categorySlug: 'geometric',
+<<<<<<< HEAD
           priceInr: 99,
           originalPriceInr: null,
+=======
+          priceInr: 349,
+          originalPriceInr: 449,
+>>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
           images: [HERO_BLUSH, IMG_OXBLOOD],
           backPreviewImage: IMG_HOWTO_BLUSH,
           variants: ['3-Skin Set (Full Cover)', '3-Skin Set (Half Chip)'],
