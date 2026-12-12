@@ -19,7 +19,6 @@ import {
   type OrderItemSnapshot,
 } from './src/db/schema.ts';
 import { ensureSeedData } from './src/db/seed.ts';
-<<<<<<< HEAD
 import {
   isConfiguredAdminEmail,
   isLocalAdminLoginEnabled,
@@ -29,9 +28,6 @@ import {
   verifyLocalAdminPassword,
   type AuthRequest,
 } from './src/middleware/auth.ts';
-=======
-import { requireAdmin, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
 import {
   CUSTOM_SKIN_PRICE_INR,
   calculateCartTotals,
@@ -807,7 +803,6 @@ async function startServer() {
 
   // ================== PROTECTED ADMIN ROUTES ==================
 
-<<<<<<< HEAD
   app.get('/api/admin/auth-config', (_req: Request, res: Response) => {
     res.json({
       localLoginEnabled: isLocalAdminLoginEnabled(),
@@ -832,8 +827,6 @@ async function startServer() {
     res.json({ token, email });
   });
 
-=======
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
   app.get('/api/admin/me', requireAuth, requireAdmin, (req: AuthRequest, res: Response) => {
     res.json({
       uid: req.user?.uid,
