@@ -15,13 +15,13 @@ export function MetroCardPreview({
   imageUrl,
   backImageUrl,
   side = 'front',
-  halfChip = true,
+  halfChip = false,
 }: MetroCardPreviewProps) {
   const showUploadedArtFront = Boolean(imageUrl && isRawSkinArtworkUrl(imageUrl));
   const resolvedBackImage = backImageUrl && backImageUrl !== imageUrl ? backImageUrl : '';
 
   return (
-    <div className="w-full aspect-[1.586/1] rounded-2xl border border-[#670626]/25 bg-[#1D060D] text-[#FFF5F7] p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden select-none">
+    <div className="w-full max-w-[540px] mx-auto aspect-[1.586/1] rounded-2xl border border-[#670626]/25 bg-[#1D060D] text-[#FFF5F7] p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden select-none shadow-md">
       {side === 'front' ? (
         showUploadedArtFront || imageUrl ? (
           <>
@@ -29,11 +29,10 @@ export function MetroCardPreview({
               src={imageUrl}
               alt={`${name} metro card front preview`}
               referrerPolicy="no-referrer"
-              className={`absolute inset-0 w-full h-full ${
+              className={`absolute inset-0 w-full h-full [image-rendering:-webkit-optimize-contrast] ${
                 showUploadedArtFront ? 'object-contain' : 'object-cover'
               }`}
             />
-            <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-black/15 via-transparent to-white/10" />
             {halfChip && (
               <div
                 aria-label="EMV chip cutout preview"
@@ -43,10 +42,10 @@ export function MetroCardPreview({
               </div>
             )}
             <div className="relative mt-auto flex items-center justify-between pt-3">
-              <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/75 border border-[#FFF5F7]/20 text-[10px] uppercase tracking-[0.16em] text-[#FFBDC5]">
-                Front Skin · {halfChip ? 'Half Chip' : 'Full Cover'}
+              <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/80 border border-[#FFF5F7]/20 text-[10px] uppercase tracking-[0.16em] text-[#FFBDC5]">
+                Front Skin
               </span>
-              <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/75 border border-[#FFF5F7]/20 text-[10px] font-mono-tabular text-[#FFF5F7]/90">
+              <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/80 border border-[#FFF5F7]/20 text-[10px] font-mono-tabular text-[#FFF5F7]/90">
                 0.18MM MATTE
               </span>
             </div>
@@ -74,15 +73,9 @@ export function MetroCardPreview({
             </div>
 
             <div className="relative flex items-center justify-between my-auto">
-              {halfChip ? (
-                <div className="w-11 h-8 rounded-md border border-amber-300/70 bg-amber-200/20 flex items-center justify-center">
-                  <div className="w-6 h-4 border border-amber-200/50 rounded-xs" />
-                </div>
-              ) : (
-                <div className="text-[11px] uppercase tracking-widest text-[#FFBDC5]/85 border border-[#FFBDC5]/35 px-2 py-1 rounded">
-                  Full Wrap Coverage
-                </div>
-              )}
+              <div className="text-[11px] uppercase tracking-widest text-[#FFBDC5]/85 border border-[#FFBDC5]/35 px-2 py-1 rounded">
+                Precision Die-Cut
+              </div>
 
               <div className="flex items-center gap-1.5 text-[#FFBDC5]/85">
                 <span className="text-[11px] tracking-wider uppercase">NFC Ready</span>
@@ -106,14 +99,13 @@ export function MetroCardPreview({
             src={resolvedBackImage}
             alt={`${name} metro card back preview`}
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
+            className="absolute inset-0 w-full h-full object-contain [image-rendering:-webkit-optimize-contrast]"
           />
-          <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-black/20 via-transparent to-white/10" />
           <div className="relative mt-auto flex items-center justify-between pt-3">
-            <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/75 border border-[#FFF5F7]/20 text-[10px] uppercase tracking-[0.16em] text-[#FFBDC5]">
+            <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/80 border border-[#FFF5F7]/20 text-[10px] uppercase tracking-[0.16em] text-[#FFBDC5]">
               Back Skin · Included in Pack
             </span>
-            <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/75 border border-[#FFF5F7]/20 text-[10px] font-mono-tabular text-[#FFF5F7]/90">
+            <span className="px-2.5 py-1 rounded-full bg-[#1D060D]/80 border border-[#FFF5F7]/20 text-[10px] font-mono-tabular text-[#FFF5F7]/90">
               0.18MM MATTE
             </span>
           </div>

@@ -26,7 +26,6 @@ export function CustomSkinStudio() {
   const [backFileName, setBackFileName] = useState<string>('');
   const [previewMode, setPreviewMode] = useState<PreviewMode>('front');
 
-  const [customNote, setCustomNote] = useState('');
   const [quantity, setQuantity] = useState(1);
 
   const [uploadingSlot, setUploadingSlot] = useState<SkinSlot | null>(null);
@@ -141,8 +140,7 @@ export function CustomSkinStudio() {
     addCustomSkinToCart({
       imageUrl: frontUrl,
       backImageUrl: backUrl || undefined,
-      variant: backUrl ? 'Matte Vinyl (Front + Back Pair)' : 'Matte Vinyl (Full Cover)',
-      customNote,
+      variant: backUrl ? 'Matte Vinyl (Front + Back Pair)' : 'Matte Vinyl (2-Skin Pack)',
       quantity,
       openDrawer: true,
     });
@@ -239,7 +237,7 @@ export function CustomSkinStudio() {
                       : 'Custom metro card skin preview'
                   }
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain [image-rendering:-webkit-optimize-contrast]"
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#1D060D] text-[#FFF5F7]">
@@ -254,9 +252,6 @@ export function CustomSkinStudio() {
                   </p>
                 </div>
               )}
-
-              {/* Subtle matte vinyl sheen */}
-              <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-black/10 via-transparent to-white/10" />
             </div>
           )}
 
@@ -460,25 +455,6 @@ export function CustomSkinStudio() {
                 </div>
               </label>
             </div>
-          </div>
-
-          {/* Optional Print Note */}
-          <div>
-            <label
-              htmlFor="custom-skin-note"
-              className="block text-xs font-semibold uppercase tracking-wider text-[#670626] mb-2"
-            >
-              Print Note (Optional)
-            </label>
-            <input
-              id="custom-skin-note"
-              type="text"
-              maxLength={60}
-              value={customNote}
-              onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="e.g. Keep subject centered on both skins"
-              className="w-full bg-white border border-[#670626]/25 rounded-full px-4 py-2.5 text-xs text-[#670626] placeholder:text-[#7A1F3C]/70 focus:outline-none focus:border-[#670626]"
-            />
           </div>
 
           {errorMsg && (

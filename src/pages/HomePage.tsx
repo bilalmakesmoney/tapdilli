@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Instagram,
   Layers,
@@ -37,7 +39,11 @@ export function HomePage() {
   } = useStore();
 
   const [openFaqId, setOpenFaqId] = useState<number | null>(null);
-  const [showAllReviews, setShowAllReviews] = useState(false);
+  const reviewsTrackRef = useRef<HTMLDivElement | null>(null);
+  const [activeReviewIndex, setActiveReviewIndex] = useState(0);
+  const [cardsPerView, setCardsPerView] = useState(3);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(true);
   const [lightboxReview, setLightboxReview] = useState<(typeof reviews)[number] | null>(null);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [revName, setRevName] = useState('');
@@ -49,14 +55,81 @@ export function HomePage() {
   const [revSubmitting, setRevSubmitting] = useState(false);
   const [revMessage, setRevMessage] = useState<string | null>(null);
 
+  const imageReviews = reviews.filter((r) => Boolean(r.imageUrl));
+
+  const syncCarouselMetrics = useCallback(() => {
+    const track = reviewsTrackRef.current;
+    if (!track) return;
+    const width = window.innerWidth;
+    const perView = width >= 1024 ? 3 : width >= 640 ? 2 : 1;
+    setCardsPerView(perView);
+
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    setCanScrollPrev(track.scrollLeft > 8);
+    setCanScrollNext(track.scrollLeft < maxScroll - 8);
+
+    const firstCard = track.querySelector<HTMLElement>('[data-review-card]');
+    if (firstCard) {
+      const stepWidth = firstCard.offsetWidth + 20; // gap-5 = 20px
+      const idx = Math.round(track.scrollLeft / Math.max(1, stepWidth));
+      setActiveReviewIndex(Math.min(Math.max(0, idx), Math.max(0, reviews.length - 1)));
+    }
+  }, [reviews.length]);
+
+  useEffect(() => {
+    syncCarouselMetrics();
+    window.addEventListener('resize', syncCarouselMetrics);
+    return () => window.removeEventListener('resize', syncCarouselMetrics);
+  }, [syncCarouselMetrics]);
+
+  const scrollCarouselByPage = (direction: -1 | 1) => {
+    const track = reviewsTrackRef.current;
+    if (!track) return;
+    const firstCard = track.querySelector<HTMLElement>('[data-review-card]');
+    const stepWidth = firstCard ? firstCard.offsetWidth + 20 : track.clientWidth;
+    const delta = stepWidth * cardsPerView * direction;
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+
+    if (direction === 1 && track.scrollLeft >= maxScroll - 8) {
+      track.scrollTo({ left: 0, behavior: 'smooth' });
+    } else if (direction === -1 && track.scrollLeft <= 8) {
+      track.scrollTo({ left: maxScroll, behavior: 'smooth' });
+    } else {
+      track.scrollBy({ left: delta, behavior: 'smooth' });
+    }
+  };
+
+  const scrollCarouselToPage = (pageIdx: number) => {
+    const track = reviewsTrackRef.current;
+    if (!track) return;
+    const firstCard = track.querySelector<HTMLElement>('[data-review-card]');
+    const stepWidth = firstCard ? firstCard.offsetWidth + 20 : track.clientWidth;
+    track.scrollTo({
+      left: pageIdx * cardsPerView * stepWidth,
+      behavior: 'smooth',
+    });
+  };
+
   useEffect(() => {
     if (!lightboxReview) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxReview(null);
+      if (e.key === 'Escape') {
+        setLightboxReview(null);
+      } else if (e.key === 'ArrowRight' && imageReviews.length > 1) {
+        const idx = imageReviews.findIndex((r) => r.id === lightboxReview.id);
+        if (idx !== -1) {
+          setLightboxReview(imageReviews[(idx + 1) % imageReviews.length]);
+        }
+      } else if (e.key === 'ArrowLeft' && imageReviews.length > 1) {
+        const idx = imageReviews.findIndex((r) => r.id === lightboxReview.id);
+        if (idx !== -1) {
+          setLightboxReview(imageReviews[(idx - 1 + imageReviews.length) % imageReviews.length]);
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxReview]);
+  }, [lightboxReview, imageReviews]);
 
   // Keep the homepage showcases compact and consistent with the four-column layout.
   const trendingProducts = products.filter((p) => p.isTrending || p.isBestseller).slice(0, 4);
@@ -435,7 +508,7 @@ export function HomePage() {
                 Customer Reviews
               </h2>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               {reviews.length > 0 && (
                 <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FFDDE2]/55 border border-[#670626]/15 text-xs font-semibold text-[#670626]">
                   <Star className="w-3.5 h-3.5 fill-[#670626]" aria-hidden="true" />
@@ -455,6 +528,26 @@ export function HomePage() {
               >
                 {showReviewForm ? 'Close Review Form' : 'Write a Review'}
               </button>
+              {reviews.length > 1 && (
+                <div className="hidden sm:flex items-center gap-1.5 pl-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollCarouselByPage(-1)}
+                    aria-label="Previous reviews"
+                    className="w-9 h-9 rounded-full border border-[#670626]/25 bg-white text-[#670626] flex items-center justify-center hover:border-[#670626] hover:bg-[#FFBDC5]/30 transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollCarouselByPage(1)}
+                    aria-label="Next reviews"
+                    className="w-9 h-9 rounded-full border border-[#670626]/25 bg-white text-[#670626] flex items-center justify-center hover:border-[#670626] hover:bg-[#FFBDC5]/30 transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -574,12 +667,20 @@ export function HomePage() {
               </p>
             </div>
           ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {(showAllReviews ? reviews : reviews.slice(0, 6)).map((rev) => (
+            <div className="relative">
+              <div
+                ref={reviewsTrackRef}
+                onScroll={syncCarouselMetrics}
+                role="region"
+                aria-roledescription="carousel"
+                aria-label="Customer Reviews"
+                className="flex gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {reviews.map((rev) => (
                   <article
                     key={rev.id}
-                    className="rounded-2xl border border-[#670626]/15 bg-white/90 p-5 flex flex-col justify-between gap-4"
+                    data-review-card
+                    className="w-[86%] sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)] shrink-0 snap-start rounded-2xl border border-[#670626]/15 bg-white/95 p-5 flex flex-col justify-between gap-4 shadow-xs"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
@@ -596,7 +697,7 @@ export function HomePage() {
                           {rev.city}
                         </span>
                       </div>
-                      <p className="text-sm text-[#4E0A20] leading-relaxed mt-3">
+                      <p className="text-sm text-[#4E0A20] leading-relaxed mt-3 min-h-[2.75rem]">
                         "{rev.comment}"
                       </p>
                       {rev.imageUrl && (
@@ -634,20 +735,72 @@ export function HomePage() {
                 ))}
               </div>
 
-              {reviews.length > 6 && (
-                <div className="mt-8 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllReviews((prev) => !prev)}
-                    className="px-6 py-2.5 rounded-full border border-[#670626]/30 bg-white text-xs font-semibold text-[#670626] hover:border-[#670626] hover:bg-[#FFBDC5]/30 transition-colors cursor-pointer"
-                  >
-                    {showAllReviews
-                      ? 'Show Fewer Reviews'
-                      : `View All ${reviews.length} Reviews`}
-                  </button>
-                </div>
-              )}
-            </>
+              {reviews.length > cardsPerView && (() => {
+                const totalPages = Math.max(1, Math.ceil(reviews.length / cardsPerView));
+                const currentPage = Math.min(
+                  totalPages - 1,
+                  Math.round(activeReviewIndex / cardsPerView),
+                );
+                const visibleStart = Math.min(reviews.length, activeReviewIndex + 1);
+                const visibleEnd = Math.min(reviews.length, activeReviewIndex + cardsPerView);
+
+                return (
+                  <div className="mt-6 flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium text-[#7A1F3C] tabular-nums">
+                      {visibleStart === visibleEnd
+                        ? `${visibleStart} of ${reviews.length}`
+                        : `${visibleStart}–${visibleEnd} of ${reviews.length}`}
+                    </span>
+
+                    <div className="hidden sm:flex items-center gap-1.5" role="tablist" aria-label="Review pages">
+                      {Array.from({ length: totalPages }).map((_, pageIdx) => {
+                        const isActive = pageIdx === currentPage;
+                        return (
+                          <button
+                            key={pageIdx}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            aria-label={`Show reviews page ${pageIdx + 1}`}
+                            onClick={() => scrollCarouselToPage(pageIdx)}
+                            className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                              isActive
+                                ? 'w-7 bg-[#670626]'
+                                : 'w-2 bg-[#670626]/25 hover:bg-[#670626]/50'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-2 sm:hidden">
+                      <button
+                        type="button"
+                        onClick={() => scrollCarouselByPage(-1)}
+                        disabled={!canScrollPrev && reviews.length <= 1}
+                        aria-label="Previous review"
+                        className="w-9 h-9 rounded-full border border-[#670626]/25 bg-white text-[#670626] flex items-center justify-center hover:border-[#670626] hover:bg-[#FFBDC5]/30 transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollCarouselByPage(1)}
+                        disabled={!canScrollNext && reviews.length <= 1}
+                        aria-label="Next review"
+                        className="w-9 h-9 rounded-full border border-[#670626]/25 bg-white text-[#670626] flex items-center justify-center hover:border-[#670626] hover:bg-[#FFBDC5]/30 transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="hidden sm:flex items-center gap-2 text-xs text-[#7A1F3C]">
+                      <span>Swipe or use arrows</span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
           )}
         </div>
       </section>
@@ -843,7 +996,39 @@ export function HomePage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="rounded-xl bg-[#110408] p-2 flex items-center justify-center">
+            <div className="rounded-xl bg-[#110408] p-2 flex items-center justify-center relative">
+              {imageReviews.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idx = imageReviews.findIndex((r) => r.id === lightboxReview.id);
+                      if (idx !== -1) {
+                        setLightboxReview(
+                          imageReviews[(idx - 1 + imageReviews.length) % imageReviews.length],
+                        );
+                      }
+                    }}
+                    aria-label="Previous review screenshot"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFF5F7]/90 text-[#670626] flex items-center justify-center hover:bg-white shadow cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idx = imageReviews.findIndex((r) => r.id === lightboxReview.id);
+                      if (idx !== -1) {
+                        setLightboxReview(imageReviews[(idx + 1) % imageReviews.length]);
+                      }
+                    }}
+                    aria-label="Next review screenshot"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFF5F7]/90 text-[#670626] flex items-center justify-center hover:bg-white shadow cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
               <img
                 src={lightboxReview.imageUrl}
                 alt={`Review screenshot${lightboxReview.productName ? ` for ${lightboxReview.productName}` : ''}`}

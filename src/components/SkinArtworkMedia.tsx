@@ -58,7 +58,7 @@ export function SkinArtworkMedia({
           referrerPolicy="no-referrer"
           loading="lazy"
           onError={() => setErroredSrc(src)}
-          className={`max-w-full max-h-full object-contain border border-[#670626]/20 shadow-sm ${
+          className={`w-auto h-auto max-w-full max-h-full object-contain border border-[#670626]/20 shadow-sm [image-rendering:-webkit-optimize-contrast] ${
             compact ? 'rounded-md' : 'rounded-xl'
           } ${hoverZoom ? 'transition-transform duration-300 group-hover:scale-[1.03]' : ''}`}
         />
@@ -73,7 +73,7 @@ export function SkinArtworkMedia({
       referrerPolicy="no-referrer"
       loading="lazy"
       onError={() => setErroredSrc(src)}
-      className={`w-full h-full object-cover ${
+      className={`w-full h-full object-cover [image-rendering:-webkit-optimize-contrast] ${
         hoverZoom ? 'transition-transform duration-300 group-hover:scale-[1.03]' : ''
       }`}
     />

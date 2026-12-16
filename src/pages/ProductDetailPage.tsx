@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/store';
 import { MetroCardPreview } from '../components/MetroCardPreview';
@@ -22,7 +22,6 @@ export function ProductDetailPage() {
   const [activeMedia, setActiveMedia] = useState<'photo' | 'preview'>('photo');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [previewSide, setPreviewSide] = useState<'front' | 'back'>('front');
-  const [selectedVariant, setSelectedVariant] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
@@ -39,7 +38,6 @@ export function ProductDetailPage() {
         if (!active) return;
         setProduct(data.product);
         setRelated(data.related || []);
-        setSelectedVariant(data.product.variants?.[0] || 'Matte Vinyl (Full Cover)');
         setActiveImageIdx(0);
         setActiveMedia('photo');
         setQuantity(1);
@@ -104,20 +102,41 @@ export function ProductDetailPage() {
   ];
   const hasDualPair = Boolean(frontImage && backImage);
 
+  const defaultVariant = product.variants?.[0] || 'Matte Vinyl (2-Skin Pack)';
+  const galleryViews = hasDualPair
+    ? [
+        { key: 'pair', label: 'Both Skins', src: frontImage, isPair: true },
+        { key: 'front', label: 'Front Skin', src: frontImage, isPair: false },
+        { key: 'back', label: 'Back Skin', src: backImage, isPair: false },
+        ...galleryImages
+          .filter((img) => img !== frontImage && img !== backImage)
+          .map((img, i) => ({
+            key: `extra-${i}`,
+            label: `View ${i + 3}`,
+            src: img,
+            isPair: false,
+          })),
+      ]
+    : galleryImages.map((img, i) => ({
+        key: `img-${i}`,
+        label: i === 0 ? 'Front Skin' : `View ${i + 1}`,
+        src: img,
+        isPair: false,
+      }));
+  const currentView = galleryViews[activeImageIdx] || galleryViews[0];
+
   const handleAddToCart = () => {
     if (outOfStock) return;
-    addToCart(product, selectedVariant, quantity, true);
+    addToCart(product, defaultVariant, quantity, true);
     setAddedFeedback(true);
     window.setTimeout(() => setAddedFeedback(false), 1500);
   };
 
   const handleBuyNow = () => {
     if (outOfStock) return;
-    addToCart(product, selectedVariant, quantity, false);
+    addToCart(product, defaultVariant, quantity, false);
     navigate('/checkout');
   };
-
-  const isHalfChip = selectedVariant.toLowerCase().includes('half');
 
   return (
     <div className="pb-20 md:pb-8">
@@ -190,9 +209,9 @@ export function ProductDetailPage() {
 
             {activeMedia === 'photo' ? (
               <div className="space-y-3">
-                <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-2.5">
-                  <div className="aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden">
-                    {hasDualPair && activeImageIdx === 0 ? (
+                <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-6">
+                  <div className="w-full max-w-[560px] mx-auto aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden flex items-center justify-center">
+                    {currentView?.isPair ? (
                       <DualSkinStack
                         frontSrc={frontImage}
                         backSrc={backImage}
@@ -204,21 +223,21 @@ export function ProductDetailPage() {
                       />
                     ) : (
                       <SkinArtworkMedia
-                        src={galleryImages[activeImageIdx] || galleryImages[0] || ''}
-                        alt={`${product.name} view ${activeImageIdx + 1}`}
+                        src={currentView?.src || frontImage}
+                        alt={`${product.name} ${currentView?.label || ''}`}
                         title={product.name}
                         subtitle={product.subtitle}
                         accentColor={product.cardAccentColor}
-                        halfChip={isHalfChip}
+                        halfChip={false}
                       />
                     )}
                   </div>
                 </div>
-                {galleryImages.length > 1 && (
-                  <div className="grid grid-cols-4 gap-3">
-                    {galleryImages.map((img, idx) => (
+                {galleryViews.length > 1 && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                    {galleryViews.map((view, idx) => (
                       <button
-                        key={`${img}-${idx}`}
+                        key={view.key}
                         type="button"
                         onClick={() => setActiveImageIdx(idx)}
                         className={`flex flex-col gap-1 text-left rounded-xl overflow-hidden border cursor-pointer bg-[#FFF5F7] p-1 ${
@@ -228,14 +247,23 @@ export function ProductDetailPage() {
                         }`}
                       >
                         <div className="w-full aspect-[4/3] rounded-lg overflow-hidden">
-                          <SkinArtworkMedia
-                            src={img}
-                            alt={`${product.name} ${idx === 0 ? 'Front Skin' : idx === 1 ? 'Back Skin' : `view ${idx + 1}`}`}
-                            compact
-                          />
+                          {view.isPair ? (
+                            <DualSkinStack
+                              frontSrc={frontImage}
+                              backSrc={backImage}
+                              alt={`${product.name} pair`}
+                              hoverFan={false}
+                            />
+                          ) : (
+                            <SkinArtworkMedia
+                              src={view.src}
+                              alt={`${product.name} ${view.label}`}
+                              compact
+                            />
+                          )}
                         </div>
                         <span className="px-1 text-[11px] font-medium text-[#670626] truncate">
-                          {idx === 0 ? (hasDualPair ? 'Pair + Front' : 'Front Skin') : idx === 1 ? 'Back Skin' : `View ${idx + 1}`}
+                          {view.label}
                         </span>
                       </button>
                     ))}
@@ -250,7 +278,7 @@ export function ProductDetailPage() {
                   imageUrl={frontImage}
                   backImageUrl={backImage}
                   side={previewSide}
-                  halfChip={isHalfChip}
+                  halfChip={false}
                 />
               </div>
             )}
@@ -287,30 +315,6 @@ export function ProductDetailPage() {
             <p className="text-sm text-[#4E0A20] leading-relaxed border-t border-[#670626]/15 pt-5">
               {product.description}
             </p>
-
-            {/* Variant Selector */}
-            <div className="space-y-2.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#670626]">
-                Cut & Finish Variant
-              </label>
-              <div className="grid grid-cols-1 gap-2">
-                {product.variants.map((variant) => (
-                  <button
-                    key={variant}
-                    type="button"
-                    onClick={() => setSelectedVariant(variant)}
-                    className={`px-4 py-2.5 rounded-xl text-left text-sm border transition-colors cursor-pointer flex items-center justify-between ${
-                      selectedVariant === variant
-                        ? 'border-[#670626] bg-[#670626] text-[#FFF5F7]'
-                        : 'border-[#670626]/25 bg-white text-[#670626] hover:border-[#670626]'
-                    }`}
-                  >
-                    <span>{variant}</span>
-                    {selectedVariant === variant && <Check className="w-4 h-4" aria-hidden="true" />}
-                  </button>
-                ))}
-              </div>
-            </div>
 
             {/* Quantity & Actions */}
             <div className="space-y-3 pt-2">
