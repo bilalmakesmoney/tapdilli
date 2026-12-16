@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -6,14 +6,17 @@ import {
   CreditCard,
   Instagram,
   Layers,
+  Maximize2,
   ShieldCheck,
   Star,
+  X,
   Zap,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from '../components/ProductCard';
 import { CustomSkinStudio } from '../components/CustomSkinStudio';
 import { SkinArtworkMedia } from '../components/SkinArtworkMedia';
+import { DualSkinStack } from '../components/DualSkinStack';
 import {
   formatInr,
   getLatestSkinPerCategory,
@@ -34,6 +37,8 @@ export function HomePage() {
   } = useStore();
 
   const [openFaqId, setOpenFaqId] = useState<number | null>(null);
+  const [showAllReviews, setShowAllReviews] = useState(false);
+  const [lightboxReview, setLightboxReview] = useState<(typeof reviews)[number] | null>(null);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [revName, setRevName] = useState('');
   const [revCity, setRevCity] = useState('New Delhi');
@@ -43,6 +48,15 @@ export function HomePage() {
   const [revImageUrl, setRevImageUrl] = useState('');
   const [revSubmitting, setRevSubmitting] = useState(false);
   const [revMessage, setRevMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightboxReview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxReview(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxReview]);
 
   // Keep the homepage showcases compact and consistent with the four-column layout.
   const trendingProducts = products.filter((p) => p.isTrending || p.isBestseller).slice(0, 4);
@@ -415,19 +429,33 @@ export function HomePage() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
               <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
-                Commuter Feedback
+                Commuter Feedback{reviews.length > 0 ? ` · ${reviews.length} Reviews` : ''}
               </p>
               <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#670626] mt-1">
                 Customer Reviews
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowReviewForm((prev) => !prev)}
-              className="px-5 py-2 rounded-full border border-[#670626]/30 bg-white text-xs font-semibold text-[#670626] hover:border-[#670626] hover:bg-[#FFBDC5]/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {showReviewForm ? 'Close Review Form' : 'Write a Review'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              {reviews.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FFDDE2]/55 border border-[#670626]/15 text-xs font-semibold text-[#670626]">
+                  <Star className="w-3.5 h-3.5 fill-[#670626]" aria-hidden="true" />
+                  <span>
+                    {(
+                      reviews.reduce((sum, r) => sum + Number(r.rating || 5), 0) /
+                      reviews.length
+                    ).toFixed(1)}{' '}
+                    · {reviews.length} Verified
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowReviewForm((prev) => !prev)}
+                className="px-5 py-2 rounded-full border border-[#670626]/30 bg-white text-xs font-semibold text-[#670626] hover:border-[#670626] hover:bg-[#FFBDC5]/25 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {showReviewForm ? 'Close Review Form' : 'Write a Review'}
+              </button>
+            </div>
           </div>
 
           {revMessage && (
@@ -546,43 +574,80 @@ export function HomePage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {reviews.map((rev) => (
-                <article
-                  key={rev.id}
-                  className="rounded-2xl border border-[#670626]/15 bg-white/85 p-5 flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-1 text-[#670626]">
-                      {Array.from({ length: rev.rating }).map((_, idx) => (
-                        <Star
-                          key={idx}
-                          className="w-3.5 h-3.5 fill-[#670626]"
-                          aria-hidden="true"
-                        />
-                      ))}
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {(showAllReviews ? reviews : reviews.slice(0, 6)).map((rev) => (
+                  <article
+                    key={rev.id}
+                    className="rounded-2xl border border-[#670626]/15 bg-white/90 p-5 flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1 text-[#670626]">
+                          {Array.from({ length: rev.rating }).map((_, idx) => (
+                            <Star
+                              key={idx}
+                              className="w-3.5 h-3.5 fill-[#670626]"
+                              aria-hidden="true"
+                            />
+                          ))}
+                        </div>
+                        <span className="text-[11px] font-medium text-[#7A1F3C]">
+                          {rev.city}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#4E0A20] leading-relaxed mt-3">
+                        "{rev.comment}"
+                      </p>
+                      {rev.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxReview(rev)}
+                          className="mt-3 w-full h-64 rounded-xl bg-[#110408] border border-[#670626]/15 overflow-hidden p-2 flex items-center justify-center relative group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#670626]"
+                          aria-label={`View full review screenshot for ${rev.productName || rev.customerName}`}
+                        >
+                          <img
+                            src={rev.imageUrl}
+                            alt={`Review screenshot${rev.productName ? ` for ${rev.productName}` : ''}`}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="max-h-full max-w-full w-auto h-auto object-contain rounded-lg transition-transform duration-200 group-hover:scale-[1.02]"
+                          />
+                          <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF5F7]/90 text-[#670626] text-[11px] font-semibold shadow-sm opacity-90 group-hover:opacity-100">
+                            <Maximize2 className="w-3 h-3" aria-hidden="true" />
+                            <span>View</span>
+                          </span>
+                        </button>
+                      )}
                     </div>
-                    <p className="text-sm text-[#4E0A20] leading-relaxed mt-3">
-                      "{rev.comment}"
-                    </p>
-                    {rev.imageUrl && (
-                      <img
-                        src={rev.imageUrl}
-                        alt={`Review photo by ${rev.customerName}`}
-                        referrerPolicy="no-referrer"
-                        className="mt-3 w-full h-36 object-cover rounded-xl border border-[#670626]/15"
-                      />
-                    )}
-                  </div>
-                  <div className="pt-3 border-t border-[#670626]/10 text-xs text-[#7A1F3C] flex items-center justify-between">
-                    <span className="font-semibold text-[#670626]">
-                      {rev.customerName} · {rev.city}
-                    </span>
-                    {rev.productName && <span>{rev.productName}</span>}
-                  </div>
-                </article>
-              ))}
-            </div>
+                    <div className="pt-3 border-t border-[#670626]/10 text-xs text-[#7A1F3C] flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#670626] shrink-0">
+                        {rev.customerName}
+                      </span>
+                      {rev.productName && (
+                        <span className="truncate text-right" title={rev.productName}>
+                          {rev.productName}
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {reviews.length > 6 && (
+                <div className="mt-8 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllReviews((prev) => !prev)}
+                    className="px-6 py-2.5 rounded-full border border-[#670626]/30 bg-white text-xs font-semibold text-[#670626] hover:border-[#670626] hover:bg-[#FFBDC5]/30 transition-colors cursor-pointer"
+                  >
+                    {showAllReviews
+                      ? 'Show Fewer Reviews'
+                      : `View All ${reviews.length} Reviews`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -636,13 +701,14 @@ export function HomePage() {
               >
                 <div className="p-2.5 pb-0">
                   <div className="aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden">
-                    <SkinArtworkMedia
-                      src={product.images[0] || ''}
+                    <DualSkinStack
+                      frontSrc={product.images[0] || ''}
+                      backSrc={product.images[1] || product.backPreviewImage}
                       alt={product.name}
                       title={product.name}
                       subtitle={product.subtitle}
                       accentColor={product.cardAccentColor}
-                      hoverZoom
+                      hoverFan
                     />
                   </div>
                 </div>
@@ -739,6 +805,57 @@ export function HomePage() {
           </Link>
         </div>
       </section>
+
+      {lightboxReview && lightboxReview.imageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-[#110408]/85 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Customer review screenshot preview"
+          onClick={() => setLightboxReview(null)}
+        >
+          <div
+            className="relative max-w-lg w-full rounded-2xl bg-[#FFF5F7] border border-[#670626]/25 p-4 sm:p-5 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1 text-[#670626]">
+                  {Array.from({ length: lightboxReview.rating }).map((_, idx) => (
+                    <Star key={idx} className="w-3.5 h-3.5 fill-[#670626]" aria-hidden="true" />
+                  ))}
+                  <span className="text-xs font-semibold text-[#7A1F3C] ml-1.5">
+                    {lightboxReview.customerName} · {lightboxReview.city}
+                  </span>
+                </div>
+                {lightboxReview.productName && (
+                  <p className="text-xs font-medium text-[#670626] mt-0.5 truncate">
+                    {lightboxReview.productName}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxReview(null)}
+                aria-label="Close review preview"
+                className="p-1.5 rounded-full border border-[#670626]/20 text-[#670626] hover:bg-[#FFBDC5]/40 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="rounded-xl bg-[#110408] p-2 flex items-center justify-center">
+              <img
+                src={lightboxReview.imageUrl}
+                alt={`Review screenshot${lightboxReview.productName ? ` for ${lightboxReview.productName}` : ''}`}
+                className="max-h-[70vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+            <p className="text-sm text-[#4E0A20] leading-relaxed">
+              "{lightboxReview.comment}"
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

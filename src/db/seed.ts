@@ -5,9 +5,12 @@ import {
   discountCodes,
   faqs,
   products,
+  reviews,
   siteSettings,
   tutorialVideos,
 } from './schema.ts';
+import { DRIVE_CATEGORIES, DRIVE_PRODUCTS } from './catalogData.ts';
+import { DRIVE_REVIEWS } from './reviewsSeedData.ts';
 
 let seedPromise: Promise<void> | null = null;
 
@@ -22,19 +25,26 @@ export async function ensureSeedData(): Promise<void> {
 }
 
 const HERO_BLUSH = '/src/assets/images/hero_blush_oxblood_skins_1797073352904.jpg';
-const IMG_OXBLOOD = '/src/assets/images/skin_oxblood_monolith_1797073954816.jpg';
-const IMG_ROSE_ATELIER = '/src/assets/images/skin_rose_atelier_1797073955629.jpg';
-const IMG_HERITAGE_SCRIPT = '/src/assets/images/skin_delhi_heritage_script_1797073955750.jpg';
-const IMG_KASHMERE_EDITORIAL = '/src/assets/images/studio_craft_editorial_1797072994243.jpg';
-const IMG_HOWTO_BLUSH = '/src/assets/images/howto_blush_wrap_1797073954491.jpg';
 
-const LEGACY_PATHS = new Set([
+const LEGACY_HERO_PATHS = new Set([
   '/src/assets/images/hero_tapdilli_metro_skins_1796996315512.jpg',
   '/src/assets/images/skin_dilli_monolith_1796996314615.jpg',
   '/src/assets/images/skin_old_delhi_type_1796996315429.jpg',
   '/src/assets/images/skin_connaught_grid_1796996317675.jpg',
   '/src/assets/images/skin_midnight_transit_1796996316837.jpg',
   '/src/assets/images/howto_apply_closeup_1796996318139.jpg',
+]);
+
+const LEGACY_CATEGORY_SLUGS = new Set(['minimal', 'typography', 'geometric']);
+
+const LEGACY_PRODUCT_SLUGS = new Set([
+  'dilli-monolith-skin',
+  'old-delhi-cobalt-type',
+  'connaught-bauhaus-grid',
+  'midnight-contour-stealth',
+  'urban-grid-halftone',
+  'transit-id-duo-pack',
+  'spider-verse-gwen-miles-duo',
 ]);
 
 async function runSeed(): Promise<void> {
@@ -47,7 +57,8 @@ async function runSeed(): Promise<void> {
       .insert(siteSettings)
       .values({
         key: 'main',
-        announcementText: 'Free shipping on orders above ₹399 · Precision-cut for DMRC, NCMC & RuPay Metro Cards',
+        announcementText:
+          'Free shipping on orders above ₹399 · Precision-cut 2-skin sets (Front + Back) for ₹99',
         announcementActive: true,
         heroHeading: 'Your Metro Card. Your Style.',
         heroSubheading:
@@ -65,7 +76,7 @@ async function runSeed(): Promise<void> {
       .select()
       .from(siteSettings)
       .where(eq(siteSettings.key, 'main'));
-    if (existingSettings && LEGACY_PATHS.has(existingSettings.heroImageUrl)) {
+    if (existingSettings && LEGACY_HERO_PATHS.has(existingSettings.heroImageUrl)) {
       await db
         .update(siteSettings)
         .set({ heroImageUrl: HERO_BLUSH, updatedAt: new Date() })
@@ -73,296 +84,72 @@ async function runSeed(): Promise<void> {
     }
   }
 
-  const [{ value: categoryCount }] = await db
-    .select({ value: count() })
-    .from(categories);
+  // Sync categories cleanly: remove legacy starter categories & seed Drive categories only before initial catalog lock
+  const [catalogMarker] = await db
+    .select({ id: siteSettings.id })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, 'catalog_seeded_v1'))
+    .limit(1);
 
-  if (categoryCount === 0) {
-    await db
-      .insert(categories)
-      .values([
-        {
-          slug: 'minimal',
-          name: 'Architectural & Minimal',
-          description: 'Warm oxblood arches, clean architectural contours, and understated matte skins.',
-          imageUrl: IMG_OXBLOOD,
-          sortOrder: 1,
-        },
-        {
-          slug: 'typography',
-          name: 'Delhi Street Type',
-          description: 'Editorial bilingual transit lettering and heritage pass-inspired graphic prints.',
-          imageUrl: IMG_HERITAGE_SCRIPT,
-          sortOrder: 2,
-        },
-        {
-          slug: 'geometric',
-          name: 'Bauhaus & Grid',
-          description: 'Blush petal geometry with crisp burgundy linework for everyday carry.',
-          imageUrl: IMG_ROSE_ATELIER,
-          sortOrder: 3,
-        },
-        {
-          slug: 'stealth',
-          name: 'Heritage & Foil',
-          description: 'Deep burgundy and warm metallic editions built for daily Delhi commute.',
-          imageUrl: IMG_KASHMERE_EDITORIAL,
-          sortOrder: 4,
-        },
-      ])
-      .onConflictDoNothing();
-  } else {
-    const existingCats = await db.select().from(categories);
-    const catDefaults: Record<string, { imageUrl: string; description: string; name?: string }> = {
-      minimal: {
-        imageUrl: IMG_OXBLOOD,
-        description: 'Warm oxblood arches, clean architectural contours, and understated matte skins.',
-      },
-      typography: {
-        imageUrl: IMG_HERITAGE_SCRIPT,
-        description: 'Editorial bilingual transit lettering and heritage pass-inspired graphic prints.',
-      },
-      geometric: {
-        imageUrl: IMG_ROSE_ATELIER,
-        description: 'Blush petal geometry with crisp burgundy linework for everyday carry.',
-      },
-      stealth: {
-        name: 'Heritage & Foil',
-        imageUrl: IMG_KASHMERE_EDITORIAL,
-        description: 'Deep burgundy and warm metallic editions built for daily Delhi commute.',
-      },
-    };
-    for (const cat of existingCats) {
-      const next = catDefaults[cat.slug];
-      if (next && LEGACY_PATHS.has(cat.imageUrl)) {
-        await db
-          .update(categories)
-          .set({
-            imageUrl: next.imageUrl,
-            description: next.description,
-            ...(next.name ? { name: next.name } : {}),
-          })
-          .where(eq(categories.id, cat.id));
-      }
+  const existingCats = await db.select().from(categories);
+  for (const cat of existingCats) {
+    if (LEGACY_CATEGORY_SLUGS.has(cat.slug)) {
+      await db.delete(categories).where(eq(categories.id, cat.id));
+    }
+  }
+  if (!catalogMarker) {
+    for (const cat of DRIVE_CATEGORIES) {
+      await db
+        .insert(categories)
+        .values(cat)
+        .onConflictDoUpdate({
+          target: categories.slug,
+          set: {
+            name: cat.name,
+            description: cat.description,
+            imageUrl: cat.imageUrl,
+            sortOrder: cat.sortOrder,
+          },
+        });
     }
   }
 
-  const [{ value: productCount }] = await db
-    .select({ value: count() })
-    .from(products);
-
-  if (productCount === 0) {
-    await db
-      .insert(products)
-      .values([
-        {
-          slug: 'dilli-monolith-skin',
-          name: 'Dilli Monolith',
-          subtitle: 'Deep Oxblood & Cream Arch Matte',
-          description:
-            'Inspired by modernist New Delhi colonnades and stepwell geometry. Die-cut to 0.18mm thickness with precision chip cutout so your card glides smoothly through every AFC gate and wallet slot.',
-          categorySlug: 'minimal',
-<<<<<<< HEAD
-          priceInr: 99,
-          originalPriceInr: null,
-=======
-          priceInr: 199,
-          originalPriceInr: 249,
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
-          images: [IMG_OXBLOOD, HERO_BLUSH],
-          backPreviewImage: IMG_HOWTO_BLUSH,
-          variants: ['Matte Vinyl (Half Chip)', 'Matte Vinyl (Full Cover)', 'Textured Grip'],
-          inventory: 85,
-          badge: 'Bestseller',
-          isTrending: true,
-          isBestseller: true,
-          isNewArrival: false,
-          popularityScore: 185,
-          cardAccentColor: '#670626',
-        },
-        {
-          slug: 'old-delhi-cobalt-type',
-          name: 'Heritage Travel Pass',
-          subtitle: 'Ivory & Maroon Transit Typography',
-          description:
-            'Clean geometric pass graphics paired with refined transit typography in deep maroon ink on warm ivory matte vinyl with air-release adhesive channels.',
-          categorySlug: 'typography',
-<<<<<<< HEAD
-          priceInr: 99,
-=======
-          priceInr: 199,
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
-          originalPriceInr: null,
-          images: [IMG_HERITAGE_SCRIPT, HERO_BLUSH],
-          backPreviewImage: IMG_HOWTO_BLUSH,
-          variants: ['Matte Vinyl (Full Cover)', 'Matte Vinyl (Half Chip)'],
-          inventory: 64,
-          badge: 'Trending',
-          isTrending: true,
-          isBestseller: true,
-          isNewArrival: true,
-          popularityScore: 170,
-          cardAccentColor: '#670626',
-        },
-        {
-          slug: 'connaught-bauhaus-grid',
-          name: 'Rose Atelier Grid',
-          subtitle: 'Blush Petal & Burgundy Bauhaus Linework',
-          description:
-            'Precision modular grid geometry in deep burgundy ink over a soft blush matte finish. Built for commuters who keep their everyday carry sharp, tonal, and unmistakable.',
-          categorySlug: 'geometric',
-<<<<<<< HEAD
-          priceInr: 99,
-          originalPriceInr: null,
-=======
-          priceInr: 229,
-          originalPriceInr: 279,
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
-          images: [IMG_ROSE_ATELIER, HERO_BLUSH],
-          backPreviewImage: IMG_HOWTO_BLUSH,
-          variants: ['Matte Vinyl (Half Chip)', 'Matte Vinyl (Full Cover)', 'Satin Shield'],
-          inventory: 52,
-          badge: 'New Arrival',
-          isTrending: true,
-          isBestseller: false,
-          isNewArrival: true,
-          popularityScore: 155,
-          cardAccentColor: '#881337',
-        },
-        {
-          slug: 'midnight-contour-stealth',
-          name: 'Kashmere Foil Edition',
-          subtitle: 'Imperial Burgundy & Gold Accent Wrap',
-          description:
-            'Rich deep burgundy matte vinyl accented with crisp hairline angles. Resists fingerprint smudges, pocket scuffing, and monsoon humidity without peeling at the corners.',
-          categorySlug: 'stealth',
-<<<<<<< HEAD
-          priceInr: 99,
-=======
-          priceInr: 219,
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
-          originalPriceInr: null,
-          images: [IMG_KASHMERE_EDITORIAL, IMG_OXBLOOD],
-          backPreviewImage: IMG_HOWTO_BLUSH,
-          variants: ['Textured Grip', 'Matte Vinyl (Full Cover)'],
-          inventory: 73,
-          badge: 'Bestseller',
-          isTrending: true,
-          isBestseller: true,
-          isNewArrival: false,
-          popularityScore: 195,
-          cardAccentColor: '#4B041B',
-        },
-        {
-          slug: 'urban-grid-halftone',
-          name: 'Blush Velvet Wrap',
-          subtitle: 'Soft Petal Matte Everyday Finish',
-          description:
-            'Minimalist tonal blush matte finish designed for clean, subtle everyday carry. Engineered for DMRC smart cards, NCMC transit cards, and standard contactless cards.',
-          categorySlug: 'minimal',
-<<<<<<< HEAD
-          priceInr: 99,
-          originalPriceInr: null,
-=======
-          priceInr: 189,
-          originalPriceInr: 229,
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
-          images: [HERO_BLUSH, IMG_ROSE_ATELIER],
-          backPreviewImage: IMG_HOWTO_BLUSH,
-          variants: ['Matte Vinyl (Half Chip)', 'Matte Vinyl (Full Cover)'],
-          inventory: 90,
-          badge: 'New Arrival',
-          isTrending: false,
-          isBestseller: false,
-          isNewArrival: true,
-          popularityScore: 140,
-          cardAccentColor: '#9F1239',
-        },
-        {
-          slug: 'transit-id-duo-pack',
-          name: 'Atelier Trio Pack',
-          subtitle: 'Oxblood, Cream & Blush Bundle',
-          description:
-            'Curated bundle featuring deep burgundy check, ivory linework, and dusty rose matte skins—ideal for pairing a primary DMRC card with NCMC or office access cards.',
-          categorySlug: 'geometric',
-<<<<<<< HEAD
-          priceInr: 99,
-          originalPriceInr: null,
-=======
-          priceInr: 349,
-          originalPriceInr: 449,
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
-          images: [HERO_BLUSH, IMG_OXBLOOD],
-          backPreviewImage: IMG_HOWTO_BLUSH,
-          variants: ['3-Skin Set (Full Cover)', '3-Skin Set (Half Chip)'],
-          inventory: 40,
-          badge: 'Value Pack',
-          isTrending: true,
-          isBestseller: true,
-          isNewArrival: false,
-          popularityScore: 165,
-          cardAccentColor: '#670626',
-        },
-      ])
-      .onConflictDoNothing();
-  } else {
-    const existingProds = await db.select().from(products);
-    const prodDefaults: Record<
-      string,
-      { name: string; subtitle: string; images: string[]; cardAccentColor: string }
-    > = {
-      'dilli-monolith-skin': {
-        name: 'Dilli Monolith',
-        subtitle: 'Deep Oxblood & Cream Arch Matte',
-        images: [IMG_OXBLOOD, HERO_BLUSH],
-        cardAccentColor: '#670626',
-      },
-      'old-delhi-cobalt-type': {
-        name: 'Heritage Travel Pass',
-        subtitle: 'Ivory & Maroon Transit Typography',
-        images: [IMG_HERITAGE_SCRIPT, HERO_BLUSH],
-        cardAccentColor: '#670626',
-      },
-      'connaught-bauhaus-grid': {
-        name: 'Rose Atelier Grid',
-        subtitle: 'Blush Petal & Burgundy Bauhaus Linework',
-        images: [IMG_ROSE_ATELIER, HERO_BLUSH],
-        cardAccentColor: '#881337',
-      },
-      'midnight-contour-stealth': {
-        name: 'Kashmere Foil Edition',
-        subtitle: 'Imperial Burgundy & Gold Accent Wrap',
-        images: [IMG_KASHMERE_EDITORIAL, IMG_OXBLOOD],
-        cardAccentColor: '#4B041B',
-      },
-      'urban-grid-halftone': {
-        name: 'Blush Velvet Wrap',
-        subtitle: 'Soft Petal Matte Everyday Finish',
-        images: [HERO_BLUSH, IMG_ROSE_ATELIER],
-        cardAccentColor: '#9F1239',
-      },
-      'transit-id-duo-pack': {
-        name: 'Atelier Trio Pack',
-        subtitle: 'Oxblood, Cream & Blush Bundle',
-        images: [HERO_BLUSH, IMG_OXBLOOD],
-        cardAccentColor: '#670626',
-      },
-    };
-    for (const prod of existingProds) {
-      const next = prodDefaults[prod.slug];
-      if (next && prod.images.some((img) => LEGACY_PATHS.has(img))) {
-        await db
-          .update(products)
-          .set({
-            name: next.name,
-            subtitle: next.subtitle,
-            images: next.images,
-            backPreviewImage: IMG_HOWTO_BLUSH,
-            cardAccentColor: next.cardAccentColor,
-          })
-          .where(eq(products.id, prod.id));
-      }
+  // Remove any legacy starter/deleted products, and seed DRIVE_PRODUCTS only on an empty unseeded catalog
+  const existingProds = await db.select().from(products);
+  for (const prod of existingProds) {
+    const firstImg = prod.images[0] || '';
+    const isLegacyAsset =
+      LEGACY_PRODUCT_SLUGS.has(prod.slug) ||
+      firstImg.startsWith('/src/assets/images/') ||
+      firstImg.startsWith('/uploads/gojo_infinity_') ||
+      firstImg.startsWith('/uploads/skin_');
+    if (isLegacyAsset) {
+      await db.delete(products).where(eq(products.id, prod.id));
     }
+  }
+
+  const remainingProds = await db.select().from(products);
+  if (!catalogMarker && remainingProds.length === 0) {
+    await db.insert(products).values(DRIVE_PRODUCTS).onConflictDoNothing();
+  }
+
+  if (!catalogMarker) {
+    await db
+      .insert(siteSettings)
+      .values({
+        key: 'catalog_seeded_v1',
+        announcementText: 'catalog_seeded_v1',
+        announcementActive: false,
+        heroHeading: 'catalog_seeded_v1',
+        heroSubheading: 'catalog_seeded_v1',
+        heroImageUrl: HERO_BLUSH,
+        instagramUrl: 'https://www.instagram.com/tapdillil',
+        contactEmail: 'hello@tapdilli.in',
+        whatsappNumber: '919876543210',
+        shippingFeeInr: 49,
+        freeShippingThresholdInr: 399,
+      })
+      .onConflictDoNothing();
   }
 
   const [{ value: discountCount }] = await db
@@ -377,14 +164,14 @@ async function runSeed(): Promise<void> {
           code: 'TAP10',
           type: 'percent',
           value: 10,
-          minOrderInr: 199,
+          minOrderInr: 149,
           active: true,
         },
         {
           code: 'METRO50',
           type: 'flat',
           value: 50,
-          minOrderInr: 399,
+          minOrderInr: 299,
           active: true,
         },
       ])
@@ -489,5 +276,39 @@ async function runSeed(): Promise<void> {
         sortOrder: 2,
       },
     ]);
+  }
+
+  // Seed verified customer DM reviews once without altering products or deleted reviews later
+  const [reviewsMarker] = await db
+    .select({ id: siteSettings.id })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, 'reviews_seeded_v1'))
+    .limit(1);
+
+  if (!reviewsMarker) {
+    const [{ value: reviewCount }] = await db
+      .select({ value: count() })
+      .from(reviews);
+
+    if (reviewCount === 0) {
+      await db.insert(reviews).values(DRIVE_REVIEWS);
+    }
+
+    await db
+      .insert(siteSettings)
+      .values({
+        key: 'reviews_seeded_v1',
+        announcementText: 'reviews_seeded_v1',
+        announcementActive: false,
+        heroHeading: 'reviews_seeded_v1',
+        heroSubheading: 'reviews_seeded_v1',
+        heroImageUrl: HERO_BLUSH,
+        instagramUrl: 'https://www.instagram.com/tapdillil',
+        contactEmail: 'hello@tapdilli.in',
+        whatsappNumber: '919876543210',
+        shippingFeeInr: 49,
+        freeShippingThresholdInr: 399,
+      })
+      .onConflictDoNothing();
   }
 }

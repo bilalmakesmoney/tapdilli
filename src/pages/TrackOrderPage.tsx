@@ -206,12 +206,22 @@ export function TrackOrderPage() {
               <div key={i} className="py-2.5 flex items-center justify-between gap-3 text-sm">
                 <div className="flex items-center gap-3 min-w-0">
                   {item.image && (
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      referrerPolicy="no-referrer"
-                      className="w-12 h-9 object-cover rounded-lg border border-[#670626]/15 shrink-0 bg-[#FFDDE2]/40"
-                    />
+                    <div className="relative w-12 h-9 shrink-0">
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover rounded-lg border border-[#670626]/15 bg-[#FFDDE2]/40"
+                      />
+                      {item.customBackImageUrl && (
+                        <img
+                          src={item.customBackImageUrl}
+                          alt={`${item.name} back`}
+                          referrerPolicy="no-referrer"
+                          className="w-6 h-4 object-cover rounded border border-[#670626]/30 bg-[#1D060D] absolute -bottom-1 -right-1 shadow-sm"
+                        />
+                      )}
+                    </div>
                   )}
                   <div className="min-w-0">
                     <p className="truncate font-medium">

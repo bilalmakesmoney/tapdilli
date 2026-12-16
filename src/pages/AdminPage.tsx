@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  ArrowLeftRight,
+  Eye,
+  EyeOff,
+  KeyRound,
   LogIn,
   LogOut,
   Plus,
+  Scissors,
   Search,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
-  auth,
   authFetch,
-  clearLocalAdminToken,
-  getLocalAdminToken,
-  logOut,
-  setLocalAdminToken,
-  signInWithGoogle,
-} from '../lib/firebase';
+  clearAdminToken,
+  getAdminToken,
+  setAdminToken,
+} from '../lib/adminAuth';
 import { useStore } from '../context/StoreContext';
 import type {
   Category,
@@ -37,17 +38,28 @@ import {
   removeProductImageAt,
 } from '../utils/commerce';
 import { SkinArtworkMedia } from '../components/SkinArtworkMedia';
+import { DualSkinStack } from '../components/DualSkinStack';
+import { splitDualSkinSheetFile } from '../utils/sheetSplitter';
 
 type AdminTab = 'products' | 'orders' | 'content' | 'settings';
 
+interface BatchSheetDraft {
+  id: string;
+  name: string;
+  categorySlug: string;
+  frontDataUrl: string;
+  backDataUrl: string;
+}
+
 export function AdminPage() {
   const { refreshStorefront } = useStore();
-  const [user, setUser] = useState<User | null>(null);
-  const [localAdminEmail, setLocalAdminEmail] = useState<string | null>(null);
-  const [localLoginEnabled, setLocalLoginEnabled] = useState(false);
-  const [localEmailInput, setLocalEmailInput] = useState('');
-  const [localPasswordInput, setLocalPasswordInput] = useState('');
-  const [localSigningIn, setLocalSigningIn] = useState(false);
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -75,7 +87,7 @@ export function AdminPage() {
   const [pName, setPName] = useState('');
   const [pSubtitle, setPSubtitle] = useState('');
   const [pDesc, setPDesc] = useState('');
-  const [pCategory, setPCategory] = useState('minimal');
+  const [pCategory, setPCategory] = useState('anime');
   const [pPrice, setPPrice] = useState('99');
   const [pOrigPrice, setPOrigPrice] = useState('');
   const [pInventory, setPInventory] = useState('50');
@@ -88,6 +100,10 @@ export function AdminPage() {
   const [pBestseller, setPBestseller] = useState(false);
   const [pNewArrival, setPNewArrival] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [uploadingHeroImg, setUploadingHeroImg] = useState(false);
+  const [batchSheets, setBatchSheets] = useState<BatchSheetDraft[]>([]);
+  const [splittingBatch, setSplittingBatch] = useState(false);
+  const [publishingBatch, setPublishingBatch] = useState(false);
 
   // Category quick-add
   const [catName, setCatName] = useState('');
@@ -134,121 +150,128 @@ export function AdminPage() {
     }
   }, []);
 
-  useEffect(() => {
-    fetch('/api/admin/auth-config')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) setLocalLoginEnabled(Boolean(data.localLoginEnabled));
-      })
-      .catch(() => {
-        // Ignore auth-config fetch errors
-      });
+  const fetchAuthConfig = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/auth-config');
+      if (res.ok) {
+        const data = await res.json();
+        setNeedsSetup(Boolean(data.needsSetup));
+      }
+    } catch {
+      // Ignore auth-config fetch errors
+    }
+  }, []);
 
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthError(null);
-      if (!nextUser) {
-        const localToken = getLocalAdminToken();
-        if (!localToken) {
-          setLocalAdminEmail(null);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      await fetchAuthConfig();
+      const token = getAdminToken();
+      if (!token) {
+        if (active) {
+          setAdminEmail(null);
           setIsAdmin(false);
-          setAuthReady(true);
-          return;
-        }
-        try {
-          const res = await authFetch('/api/admin/me');
-          if (!res.ok) {
-            clearLocalAdminToken();
-            setLocalAdminEmail(null);
-            setIsAdmin(false);
-          } else {
-            const me = await res.json();
-            setLocalAdminEmail(me.email || null);
-            setIsAdmin(true);
-            await loadDashboard();
-          }
-        } catch {
-          clearLocalAdminToken();
-          setLocalAdminEmail(null);
-          setIsAdmin(false);
-        } finally {
           setAuthReady(true);
         }
         return;
       }
+
       try {
         const res = await authFetch('/api/admin/me');
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          setIsAdmin(false);
-          setAuthError(data.error || 'Signed-in account does not have admin access.');
+          clearAdminToken();
+          if (active) {
+            setAdminEmail(null);
+            setIsAdmin(false);
+          }
         } else {
-          clearLocalAdminToken();
-          setLocalAdminEmail(null);
-          setIsAdmin(true);
-          await loadDashboard();
+          const me = await res.json();
+          if (active) {
+            setAdminEmail(me.email || null);
+            setIsAdmin(true);
+            await loadDashboard();
+          }
         }
       } catch {
-        setIsAdmin(false);
-        setAuthError('Unable to verify admin credentials.');
+        clearAdminToken();
+        if (active) {
+          setAdminEmail(null);
+          setIsAdmin(false);
+        }
       } finally {
-        setAuthReady(true);
+        if (active) setAuthReady(true);
       }
-    });
-    return () => unsub();
-  }, [loadDashboard]);
+    })();
 
-  const handleSignIn = async () => {
-    setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed.');
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [fetchAuthConfig, loadDashboard]);
 
-  const handleLocalSignIn = async (e: FormEvent) => {
+  const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    setLocalSigningIn(true);
+
+    if (needsSetup) {
+      if (passwordInput.length < 8) {
+        setAuthError('Please choose a password of at least 8 characters.');
+        return;
+      }
+      if (passwordInput !== confirmPasswordInput) {
+        setAuthError('Passwords do not match.');
+        return;
+      }
+    }
+
+    setSigningIn(true);
     try {
-      const res = await fetch('/api/admin/local-login', {
+      const endpoint = needsSetup ? '/api/admin/setup' : '/api/admin/login';
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: localEmailInput.trim(),
-          password: localPasswordInput,
+          email: emailInput.trim(),
+          password: passwordInput,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Local admin sign-in failed.');
+        if (res.status === 409) {
+          await fetchAuthConfig();
+        }
+        setAuthError(data.error || 'Admin sign-in failed.');
         return;
       }
-      setLocalAdminToken(data.token);
+
+      setAdminToken(data.token);
       const meRes = await authFetch('/api/admin/me');
       if (!meRes.ok) {
-        clearLocalAdminToken();
+        clearAdminToken();
         const meErr = await meRes.json().catch(() => ({}));
-        setAuthError(meErr.error || 'Unable to verify local admin session.');
+        setAuthError(meErr.error || 'Unable to verify admin session.');
         return;
       }
       const me = await meRes.json();
-      setLocalAdminEmail(me.email || data.email);
-      setLocalPasswordInput('');
+      setAdminEmail(me.email || data.email);
+      setNeedsSetup(false);
+      setPasswordInput('');
+      setConfirmPasswordInput('');
       setIsAdmin(true);
       await loadDashboard();
     } catch {
-      setAuthError('Unable to reach local admin authentication endpoint.');
+      setAuthError('Unable to reach admin authentication service.');
     } finally {
-      setLocalSigningIn(false);
+      setSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
-    await logOut();
-    setLocalAdminEmail(null);
+    clearAdminToken();
+    setAdminEmail(null);
     setIsAdmin(false);
+    setPasswordInput('');
+    setConfirmPasswordInput('');
+    await fetchAuthConfig();
   };
 
   const resetProductForm = () => {
@@ -256,7 +279,7 @@ export function AdminPage() {
     setPName('');
     setPSubtitle('');
     setPDesc('');
-    setPCategory(categories[0]?.slug || 'minimal');
+    setPCategory(categories[0]?.slug || 'anime');
     setPPrice('99');
     setPOrigPrice('');
     setPInventory('50');
@@ -285,7 +308,10 @@ export function AdminPage() {
     setPNewArrival(prod.isNewArrival);
   };
 
-  const handleImageFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileUpload = async (
+    e: ChangeEvent<HTMLInputElement>,
+    slot?: 'front' | 'back',
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingImg(true);
@@ -302,8 +328,26 @@ export function AdminPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed.');
-      setPImages((prev) => mergeUploadedProductImage(prev, data.url));
-      setFeedback('Image uploaded and added to product.');
+      setPImages((prev) => {
+        if (!slot) {
+          return mergeUploadedProductImage(prev, data.url);
+        }
+        const current = parseImageUrlsInput(prev);
+        if (slot === 'front') {
+          const rest = current.slice(1).filter((u) => u !== data.url);
+          return [data.url, ...rest].join(', ');
+        }
+        const front = current[0] || data.url;
+        const extra = current.slice(2).filter((u) => u !== data.url);
+        return [front, data.url, ...extra].join(', ');
+      });
+      setFeedback(
+        slot === 'front'
+          ? 'Front skin uploaded.'
+          : slot === 'back'
+            ? 'Back skin uploaded.'
+            : 'Image uploaded and added to product.',
+      );
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -311,8 +355,131 @@ export function AdminPage() {
     }
   };
 
+  const uploadCroppedDataUrl = async (dataUrl: string): Promise<string> => {
+    const res = await authFetch('/api/admin/upload', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed.');
+    return String(data.url);
+  };
+
+  const handleDualSheetUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingImg(true);
+    try {
+      const split = await splitDualSkinSheetFile(file);
+      const [frontUrl, backUrl] = await Promise.all([
+        uploadCroppedDataUrl(split.frontDataUrl),
+        uploadCroppedDataUrl(split.backDataUrl),
+      ]);
+      setPImages(`${frontUrl}, ${backUrl}`);
+      if (!pName.trim()) {
+        const cleaned = file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[_-]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase())
+          .trim();
+        if (cleaned) setPName(cleaned);
+      }
+      setFeedback('Split 2-in-1 sheet into Front & Back skins and uploaded both.');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Unable to split sheet.');
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
+  const handleBatchSheetsSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setSplittingBatch(true);
+    try {
+      const defaultCat = categories.find((c) => c.slug === 'anime')?.slug || categories[0]?.slug || 'anime';
+      const drafts: BatchSheetDraft[] = [];
+      for (const file of files) {
+        const split = await splitDualSkinSheetFile(file);
+        const derivedName =
+          file.name
+            .replace(/\.[^.]+$/, '')
+            .replace(/[_-]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+            .trim() || 'Metro Skin Duo';
+        drafts.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: derivedName,
+          categorySlug: defaultCat,
+          frontDataUrl: split.frontDataUrl,
+          backDataUrl: split.backDataUrl,
+        });
+      }
+      setBatchSheets((prev) => [...prev, ...drafts]);
+      setFeedback(`Split ${drafts.length} dual-skin sheet(s) into Front & Back pairs ready to publish.`);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Unable to split selected sheets.');
+    } finally {
+      setSplittingBatch(false);
+    }
+  };
+
+  const handlePublishBatchSheets = async () => {
+    if (batchSheets.length === 0) return;
+    setPublishingBatch(true);
+    let publishedCount = 0;
+    try {
+      for (const item of batchSheets) {
+        const [frontUrl, backUrl] = await Promise.all([
+          uploadCroppedDataUrl(item.frontDataUrl),
+          uploadCroppedDataUrl(item.backDataUrl),
+        ]);
+        const res = await authFetch('/api/admin/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: item.name.trim() || 'Metro Skin Duo',
+            subtitle: 'Front + Back Matched Skin Pair',
+            description:
+              'Matched 2-skin set (1 Front + 1 Back) precision-cut from 0.18mm matte vinyl with bubble-free air-release adhesive.',
+            categorySlug: item.categorySlug || 'anime',
+            priceInr: 99,
+            originalPriceInr: null,
+            inventory: 50,
+            badge: 'New Arrival',
+            variants: ['2-Skin Set (Full Cover)', '2-Skin Set (Half Chip)'],
+            images: [frontUrl, backUrl],
+            backPreviewImage: backUrl,
+            isTrending: true,
+            isBestseller: false,
+            isNewArrival: true,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || `Failed to publish ${item.name}`);
+        }
+        publishedCount++;
+      }
+      setBatchSheets([]);
+      await Promise.all([loadDashboard(orderQuery), refreshStorefront()]);
+      setFeedback(`Uploaded & published ${publishedCount} dual-skin product(s) at ₹99.`);
+    } catch (err) {
+      setFeedback(
+        err instanceof Error
+          ? `${err.message} (${publishedCount} published)`
+          : 'Batch publish failed.',
+      );
+    } finally {
+      setPublishingBatch(false);
+    }
+  };
+
   const handleSaveProduct = async (e: FormEvent) => {
     e.preventDefault();
+    const parsedImages = parseImageUrlsInput(pImages);
     const payload = {
       name: pName,
       subtitle: pSubtitle,
@@ -326,10 +493,8 @@ export function AdminPage() {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      images: pImages
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      images: parsedImages,
+      backPreviewImage: parsedImages[1] || null,
       isTrending: pTrending,
       isBestseller: pBestseller,
       isNewArrival: pNewArrival,
@@ -354,8 +519,12 @@ export function AdminPage() {
   const handleDeleteProduct = async (id: number) => {
     const res = await authFetch(`/api/admin/products/${id}`, { method: 'DELETE' });
     if (res.ok) {
+      setProducts((prev) => prev.filter((p) => p.id !== id));
       await Promise.all([loadDashboard(orderQuery), refreshStorefront()]);
       setFeedback('Product deleted.');
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setFeedback(data.error || 'Could not delete product.');
     }
   };
 
@@ -376,17 +545,60 @@ export function AdminPage() {
     }
   };
 
-  const handleSaveSettings = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!settings) return;
+  const saveSettingsPayload = async (nextSettings: SiteSettings, successMsg: string) => {
     const res = await authFetch('/api/admin/settings', {
       method: 'PUT',
-      body: JSON.stringify(settings),
+      body: JSON.stringify(nextSettings),
     });
     if (res.ok) {
       await Promise.all([loadDashboard(orderQuery), refreshStorefront()]);
-      setFeedback('Storefront settings saved.');
+      setFeedback(successMsg);
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setFeedback(data.error || 'Could not update settings.');
     }
+  };
+
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!settings) return;
+    await saveSettingsPayload(settings, 'Storefront settings saved.');
+  };
+
+  const DEFAULT_HERO_IMAGE_URL =
+    '/src/assets/images/hero_blush_oxblood_skins_1797073352904.jpg';
+
+  const handleHeroImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !settings) return;
+    setUploadingHeroImg(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.readAsDataURL(file);
+      });
+      const uploadedUrl = await uploadCroppedDataUrl(dataUrl);
+      const updatedSettings: SiteSettings = { ...settings, heroImageUrl: uploadedUrl };
+      setSettings(updatedSettings);
+      await saveSettingsPayload(updatedSettings, 'Homepage hero image uploaded and published.');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Unable to upload homepage image.');
+    } finally {
+      setUploadingHeroImg(false);
+    }
+  };
+
+  const handleResetHeroImage = async () => {
+    if (!settings) return;
+    const updatedSettings: SiteSettings = {
+      ...settings,
+      heroImageUrl: DEFAULT_HERO_IMAGE_URL,
+    };
+    setSettings(updatedSettings);
+    await saveSettingsPayload(updatedSettings, 'Homepage hero image reset to default.');
   };
 
   if (!authReady) {
@@ -397,21 +609,23 @@ export function AdminPage() {
     );
   }
 
-  const activeEmail = user?.email || localAdminEmail;
-
-  if ((!user && !localAdminEmail) || !isAdmin) {
+  if (!adminEmail || !isAdmin) {
     return (
       <div className="max-w-lg mx-auto px-4 py-20 text-[#670626]">
-        <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-8 space-y-5 text-center">
-          <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
-            Protected Workspace
-          </p>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            TAPDILLI Admin Dashboard
-          </h1>
-          <p className="text-sm text-[#4E0A20]">
-            Sign in with the store owner account to manage metro skins, orders, tracking details, homepage content, and shipping settings.
-          </p>
+        <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-8 space-y-5">
+          <div className="text-center space-y-2">
+            <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
+              Protected Workspace
+            </p>
+            <h1 className="font-display text-2xl font-semibold tracking-tight">
+              TAPDILLI Admin Dashboard
+            </h1>
+            <p className="text-sm text-[#4E0A20]">
+              {needsSetup
+                ? 'Set your admin password using the authorized owner email to unlock store management.'
+                : 'Sign in with your authorized admin email and password to manage metro skins, orders, content, and settings.'}
+            </p>
+          </div>
 
           {authError && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-xs text-red-900">
@@ -419,77 +633,103 @@ export function AdminPage() {
             </div>
           )}
 
-          {!user && !localAdminEmail ? (
-            <div className="space-y-5">
-              <button
-                type="button"
-                onClick={handleSignIn}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer"
+          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-email"
+                className="block text-xs font-medium text-[#670626] mb-1"
               >
-                <LogIn className="w-4 h-4" aria-hidden="true" />
-                <span>Sign In with Google</span>
-              </button>
+                Admin Email
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                required
+                autoComplete="username"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="owner@example.com"
+                className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2.5 text-sm text-[#670626] focus:outline-none focus:border-[#670626]"
+              />
+            </div>
 
-              {localLoginEnabled && (
-                <form
-                  onSubmit={handleLocalSignIn}
-                  className="pt-5 border-t border-[#670626]/15 space-y-3 text-left"
-                >
-                  <p className="text-xs uppercase tracking-[0.14em] text-[#7A1F3C] font-semibold text-center">
-                    Or sign in with local admin credentials
-                  </p>
-                  <div>
-                    <label className="block text-xs font-medium text-[#670626] mb-1">
-                      Admin Email
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      value={localEmailInput}
-                      onChange={(e) => setLocalEmailInput(e.target.value)}
-                      placeholder="owner@example.com"
-                      className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-sm text-[#670626]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#670626] mb-1">
-                      Local Admin Password
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={localPasswordInput}
-                      onChange={(e) => setLocalPasswordInput(e.target.value)}
-                      placeholder="Enter ADMIN_PASSWORD from .env"
-                      className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-sm text-[#670626]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={localSigningIn}
-                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-white border border-[#670626]/30 text-[#670626] text-sm font-medium hover:border-[#670626] transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <LogIn className="w-4 h-4" aria-hidden="true" />
-                    <span>{localSigningIn ? 'Signing in...' : 'Sign In Locally'}</span>
-                  </button>
-                </form>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-xs text-[#7A1F3C]">
-                Signed in as {activeEmail}
-              </p>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-[#670626]/25 text-xs font-medium text-[#670626] hover:border-[#670626] cursor-pointer"
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="block text-xs font-medium text-[#670626] mb-1"
               >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Sign Out</span>
-              </button>
+                {needsSetup ? 'Create Admin Password' : 'Password'}
+              </label>
+              <div className="relative">
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={needsSetup ? 8 : undefined}
+                  autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter admin password'}
+                  className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2.5 pr-10 text-sm text-[#670626] focus:outline-none focus:border-[#670626]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A1F3C] hover:text-[#670626] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
-          )}
+
+            {needsSetup && (
+              <div>
+                <label
+                  htmlFor="admin-password-confirm"
+                  className="block text-xs font-medium text-[#670626] mb-1"
+                >
+                  Confirm Password
+                </label>
+                <input
+                  id="admin-password-confirm"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmPasswordInput}
+                  onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                  placeholder="Re-enter password"
+                  className="w-full bg-white border border-[#670626]/25 rounded-lg px-3 py-2.5 text-sm text-[#670626] focus:outline-none focus:border-[#670626]"
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {needsSetup ? (
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>
+                {signingIn
+                  ? needsSetup
+                    ? 'Setting up...'
+                    : 'Signing in...'
+                  : needsSetup
+                    ? 'Set Admin Password & Enter'
+                    : 'Sign In to Dashboard'}
+              </span>
+            </button>
+          </form>
         </div>
       </div>
     );
@@ -500,7 +740,7 @@ export function AdminPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#670626]/15 pb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
-            Store Management · {activeEmail}
+            Store Management · {adminEmail}
           </p>
           <h1 className="font-display text-3xl font-semibold tracking-tight mt-1">
             TAPDILLI Admin
@@ -557,7 +797,7 @@ export function AdminPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form
             onSubmit={handleSaveProduct}
-            className="lg:col-span-5 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 space-y-4"
+            className="lg:col-span-5 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-[#670626]/15 pb-3">
               <h2 className="font-display text-lg font-semibold">
@@ -675,67 +915,108 @@ export function AdminPage() {
               </div>
               <div className="sm:col-span-2 space-y-2.5">
                 <label className="block text-xs font-medium text-[#670626]">
-                  Skin Image URLs (First image shows on Product Card)
+                  Front & Back Skin URLs (1st = Front Skin, 2nd = Back Skin)
                 </label>
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#670626]/30 text-xs font-medium cursor-pointer hover:border-[#670626]">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{uploadingImg ? 'Uploading...' : 'Upload Front Skin'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => handleImageFileUpload(e, 'front')}
+                      className="sr-only"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#670626]/30 text-xs font-medium cursor-pointer hover:border-[#670626]">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{uploadingImg ? 'Uploading...' : 'Upload Back Skin'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(e) => handleImageFileUpload(e, 'back')}
+                      className="sr-only"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-medium cursor-pointer hover:bg-[#4B041B]">
+                    <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{uploadingImg ? 'Splitting...' : 'Split 2-in-1 Sheet'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleDualSheetUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
                 <textarea
                   rows={2}
                   value={pImages}
                   onChange={(e) => setPImages(e.target.value)}
-                  placeholder="/uploads/your-skin.jpg"
+                  placeholder="/uploads/front-skin.jpg, /uploads/back-skin.jpg"
                   className="w-full bg-white border border-[#670626]/30 px-3 py-2 text-xs font-mono-tabular text-[#670626]"
                 />
                 {parseImageUrlsInput(pImages).length > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                    {parseImageUrlsInput(pImages).map((imgUrl, idx) => (
-                      <div
-                        key={`${imgUrl}-${idx}`}
-                        className="bg-white border border-[#670626]/20 rounded-xl p-2 space-y-1.5"
-                      >
-                        <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#FFDDE2]/40">
-                          <SkinArtworkMedia
-                            src={imgUrl}
-                            alt={`Skin preview ${idx + 1}`}
-                            compact
+                  <div className="space-y-2.5">
+                    {parseImageUrlsInput(pImages).length >= 2 && (
+                      <div className="bg-white border border-[#670626]/20 rounded-xl p-2">
+                        <p className="text-[11px] font-medium text-[#7A1F3C] mb-1.5">
+                          Product Card Dual Preview
+                        </p>
+                        <div className="aspect-[4/3] max-w-[260px] rounded-lg overflow-hidden">
+                          <DualSkinStack
+                            frontSrc={parseImageUrlsInput(pImages)[0] || ''}
+                            backSrc={parseImageUrlsInput(pImages)[1] || ''}
+                            alt={pName || 'Skin pair preview'}
+                            hoverFan={false}
                           />
                         </div>
-                        <div className="flex items-center justify-between gap-1 text-[11px]">
-                          {idx === 0 ? (
-                            <span className="font-semibold text-[#670626]">Primary</span>
-                          ) : (
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      {parseImageUrlsInput(pImages).map((imgUrl, idx) => (
+                        <div
+                          key={`${imgUrl}-${idx}`}
+                          className="bg-white border border-[#670626]/20 rounded-xl p-2 space-y-1.5"
+                        >
+                          <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#FFDDE2]/40">
+                            <SkinArtworkMedia
+                              src={imgUrl}
+                              alt={`Skin preview ${idx + 1}`}
+                              compact
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            {idx === 0 ? (
+                              <span className="font-semibold text-[#670626]">Front Skin</span>
+                            ) : idx === 1 ? (
+                              <span className="font-semibold text-[#7A1F3C]">Back Skin</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPImages((prev) => promoteProductImageToPrimary(prev, idx))
+                                }
+                                className="text-[#670626] hover:underline font-medium cursor-pointer"
+                              >
+                                Make Front
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() =>
-                                setPImages((prev) => promoteProductImageToPrimary(prev, idx))
+                                setPImages((prev) => removeProductImageAt(prev, idx))
                               }
-                              className="text-[#670626] hover:underline font-medium cursor-pointer"
+                              className="text-[#7A1F3C] hover:text-red-800 cursor-pointer"
                             >
-                              Make Primary
+                              Remove
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPImages((prev) => removeProductImageAt(prev, idx))
-                            }
-                            className="text-[#7A1F3C] hover:text-red-800 cursor-pointer"
-                          >
-                            Remove
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#670626]/30 text-xs font-medium cursor-pointer hover:border-[#670626]">
-                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{uploadingImg ? 'Uploading...' : 'Upload Image File'}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleImageFileUpload}
-                    className="sr-only"
-                  />
-                </label>
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-[#670626] mb-1">
@@ -785,6 +1066,134 @@ export function AdminPage() {
           </form>
 
           <div className="lg:col-span-7 space-y-6">
+            {/* Batch 2-in-1 Dual Sheet Splitter */}
+            <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base font-semibold">
+                    Batch Split & Upload 2-Skin Sheets
+                  </h3>
+                  <p className="text-xs text-[#4E0A20]">
+                    Select one or more vertical 2-skin sheets—top & bottom skins are cropped cleanly and published as ₹99 Front + Back sets.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-medium cursor-pointer hover:bg-[#4B041B] shrink-0 self-start">
+                  <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{splittingBatch ? 'Splitting...' : 'Select Dual Sheets'}</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleBatchSheetsSelect}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {batchSheets.length > 0 && (
+                <div className="space-y-3 pt-2 border-t border-[#670626]/15">
+                  {batchSheets.map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-white border border-[#670626]/20 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-3"
+                    >
+                      <div className="w-28 aspect-[4/3] rounded-lg overflow-hidden shrink-0 bg-[#FFDDE2]/30">
+                        <DualSkinStack
+                          frontSrc={item.frontDataUrl}
+                          backSrc={item.backDataUrl}
+                          alt={item.name}
+                          hoverFan={false}
+                        />
+                      </div>
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={item.name}
+                          onChange={(e) =>
+                            setBatchSheets((prev) =>
+                              prev.map((d) =>
+                                d.id === item.id ? { ...d, name: e.target.value } : d,
+                              ),
+                            )
+                          }
+                          placeholder="Skin Pair Name"
+                          className="bg-white border border-[#670626]/25 rounded-lg px-2.5 py-1.5 text-xs text-[#670626]"
+                        />
+                        <select
+                          value={item.categorySlug}
+                          onChange={(e) =>
+                            setBatchSheets((prev) =>
+                              prev.map((d) =>
+                                d.id === item.id ? { ...d, categorySlug: e.target.value } : d,
+                              ),
+                            )
+                          }
+                          className="bg-white border border-[#670626]/25 rounded-lg px-2.5 py-1.5 text-xs text-[#670626]"
+                        >
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.slug}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBatchSheets((prev) =>
+                              prev.map((d) =>
+                                d.id === item.id
+                                  ? {
+                                      ...d,
+                                      frontDataUrl: d.backDataUrl,
+                                      backDataUrl: d.frontDataUrl,
+                                    }
+                                  : d,
+                              ),
+                            )
+                          }
+                          title="Swap Front and Back"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FFF5F7] border border-[#670626]/20 text-[11px] font-medium hover:border-[#670626] cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
+                          <span>Swap</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBatchSheets((prev) => prev.filter((d) => d.id !== item.id))
+                          }
+                          className="text-xs text-[#7A1F3C] hover:text-red-800 cursor-pointer px-1.5"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-end gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setBatchSheets([])}
+                      className="text-xs underline text-[#7A1F3C] cursor-pointer"
+                    >
+                      Clear Queue
+                    </button>
+                    <button
+                      type="button"
+                      disabled={publishingBatch}
+                      onClick={handlePublishBatchSheets}
+                      className="px-5 py-2 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B] cursor-pointer disabled:opacity-60"
+                    >
+                      {publishingBatch
+                        ? 'Uploading & Publishing...'
+                        : `Publish ${batchSheets.length} Pair${batchSheets.length > 1 ? 's' : ''} (₹99 each)`}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden divide-y divide-[#670626]/15">
               {products.map((prod) => (
                 <div
@@ -792,12 +1201,21 @@ export function AdminPage() {
                   className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3.5">
-                    <div className="w-16 h-12 rounded-lg border border-[#670626]/15 shrink-0 bg-[#FFDDE2]/40 overflow-hidden">
-                      <SkinArtworkMedia
-                        src={prod.images[0] || ''}
-                        alt={prod.name}
-                        compact
-                      />
+                    <div className="w-20 h-14 rounded-lg border border-[#670626]/15 shrink-0 bg-[#FFDDE2]/40 overflow-hidden">
+                      {prod.images.length >= 2 ? (
+                        <DualSkinStack
+                          frontSrc={prod.images[0] || ''}
+                          backSrc={prod.images[1] || ''}
+                          alt={prod.name}
+                          hoverFan={false}
+                        />
+                      ) : (
+                        <SkinArtworkMedia
+                          src={prod.images[0] || ''}
+                          alt={prod.name}
+                          compact
+                        />
+                      )}
                     </div>
                     <div>
                       <p className="font-display text-sm font-semibold">{prod.name}</p>
@@ -985,29 +1403,80 @@ export function AdminPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#670626] mb-1">
-                    Hero Image URL
+                    Hero Subheading
                   </label>
                   <input
                     type="text"
-                    value={settings.heroImageUrl}
-                    onChange={(e) =>
-                      setSettings({ ...settings, heroImageUrl: e.target.value })
-                    }
-                    className="w-full bg-white border border-[#670626]/30 px-3 py-2 text-sm font-mono-tabular"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#670626] mb-1">
-                    Hero Subheading
-                  </label>
-                  <textarea
-                    rows={2}
                     value={settings.heroSubheading}
                     onChange={(e) =>
                       setSettings({ ...settings, heroSubheading: e.target.value })
                     }
                     className="w-full bg-white border border-[#670626]/30 px-3 py-2 text-sm"
                   />
+                </div>
+                <div className="sm:col-span-2 bg-white border border-[#670626]/20 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-[#670626]">
+                        Homepage Hero Image
+                      </p>
+                      <p className="text-[11px] text-[#7A1F3C]">
+                        Upload a PNG, JPEG, or WebP photo (max 4 MB) or paste an image URL below.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B] cursor-pointer transition-colors">
+                        <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {uploadingHeroImg ? 'Uploading...' : 'Replace Hero Image'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          disabled={uploadingHeroImg}
+                          onChange={handleHeroImageUpload}
+                          className="sr-only"
+                        />
+                      </label>
+                      {settings.heroImageUrl !== DEFAULT_HERO_IMAGE_URL && (
+                        <button
+                          type="button"
+                          onClick={handleResetHeroImage}
+                          className="px-3 py-2 rounded-full border border-[#670626]/30 bg-[#FFF5F7] text-xs font-medium text-[#670626] hover:border-[#670626] cursor-pointer"
+                        >
+                          Reset to Default
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                    <div className="md:col-span-5 aspect-[4/3] rounded-xl overflow-hidden border border-[#670626]/15 bg-[#FFDDE2]/45">
+                      <img
+                        src={settings.heroImageUrl || DEFAULT_HERO_IMAGE_URL}
+                        alt="Homepage Hero Preview"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="md:col-span-7 space-y-2">
+                      <label className="block text-xs font-medium text-[#670626]">
+                        Hero Image URL
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.heroImageUrl}
+                        onChange={(e) =>
+                          setSettings({ ...settings, heroImageUrl: e.target.value })
+                        }
+                        placeholder="/uploads/... or https://..."
+                        className="w-full bg-[#FFF5F7]/40 border border-[#670626]/30 rounded-lg px-3 py-2 text-xs font-mono-tabular text-[#670626]"
+                      />
+                      <p className="text-[11px] text-[#4E0A20]">
+                        Uploading an image automatically publishes it to the live homepage right away. If you edit the URL text manually, click &ldquo;Save Homepage Hero &amp; Banner&rdquo; below.
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
               <button
@@ -1181,13 +1650,23 @@ export function AdminPage() {
               <div className="divide-y divide-[#670626]/15">
                 {reviews.map((r) => (
                   <div key={r.id} className="py-3 flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {r.customerName} ({r.rating}/5)
-                      </p>
-                      <p className="text-xs text-[#4E0A20]">{r.comment}</p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {r.imageUrl && (
+                        <img
+                          src={r.imageUrl}
+                          alt={`Review for ${r.productName || r.customerName}`}
+                          className="w-12 h-14 object-contain bg-[#110408] rounded border border-[#670626]/20 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">
+                          {r.customerName} ({r.rating}/5)
+                          {r.productName ? ` · ${r.productName}` : ''}
+                        </p>
+                        <p className="text-xs text-[#4E0A20] line-clamp-2">{r.comment}</p>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={async () => {
@@ -1495,12 +1974,22 @@ function OrderAdminRow({
           <div key={i} className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {item.image && (
-                <img
-                  src={item.image}
-                  alt={item.name}
-                  referrerPolicy="no-referrer"
-                  className="w-10 h-7 object-cover rounded border border-[#670626]/15 shrink-0 bg-[#FFDDE2]/40"
-                />
+                <div className="relative w-10 h-7 shrink-0">
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover rounded border border-[#670626]/15 bg-[#FFDDE2]/40"
+                  />
+                  {item.customBackImageUrl && (
+                    <img
+                      src={item.customBackImageUrl}
+                      alt={`${item.name} back`}
+                      referrerPolicy="no-referrer"
+                      className="w-5 h-3.5 object-cover rounded border border-[#670626]/30 bg-[#1D060D] absolute -bottom-1 -right-1 shadow-sm"
+                    />
+                  )}
+                </div>
               )}
               <div className="min-w-0">
                 <p className="truncate font-medium text-[#670626]">
@@ -1511,15 +2000,29 @@ function OrderAdminRow({
                 )}
               </div>
             </div>
-            {item.customImageUrl && (
-              <a
-                href={item.customImageUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[11px] font-semibold text-[#670626] underline whitespace-nowrap shrink-0"
-              >
-                Open Print File
-              </a>
+            {(item.customImageUrl || item.customBackImageUrl) && (
+              <div className="flex items-center gap-2.5 shrink-0">
+                {item.customImageUrl && (
+                  <a
+                    href={item.customImageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-semibold text-[#670626] underline whitespace-nowrap"
+                  >
+                    {item.customBackImageUrl ? 'Front Print File' : 'Open Print File'}
+                  </a>
+                )}
+                {item.customBackImageUrl && (
+                  <a
+                    href={item.customBackImageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-semibold text-[#670626] underline whitespace-nowrap"
+                  >
+                    Back Print File
+                  </a>
+                )}
+              </div>
             )}
           </div>
         ))}

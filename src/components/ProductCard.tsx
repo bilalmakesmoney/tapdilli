@@ -4,7 +4,7 @@ import { Check, Plus } from 'lucide-react';
 import type { Product } from '../types/store';
 import { useStore } from '../context/StoreContext';
 import { formatInr } from '../utils/commerce';
-import { SkinArtworkMedia } from './SkinArtworkMedia';
+import { DualSkinStack } from './DualSkinStack';
 
 interface ProductCardProps {
   product: Product;
@@ -13,16 +13,17 @@ interface ProductCardProps {
 
 export function ProductCard({ product, showQuickAdd = true }: ProductCardProps) {
   const { addToCart } = useStore();
-  const [hovered, setHovered] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
 
-  const primaryImage = product.images[0] || '';
-  const secondaryImage =
-    product.images[1] && product.images[1] !== primaryImage ? product.images[1] : '';
-  const activeImage = hovered && secondaryImage ? secondaryImage : primaryImage;
+  const frontImage = product.images[0] || '';
+  const backImage =
+    product.images[1] && product.images[1] !== frontImage
+      ? product.images[1]
+      : product.backPreviewImage && product.backPreviewImage !== frontImage
+        ? product.backPreviewImage
+        : '';
   const outOfStock = product.inventory <= 0;
   const defaultVariant = product.variants[0] || 'Matte Vinyl (Full Cover)';
-  const isDefaultHalfChip = defaultVariant.toLowerCase().includes('half');
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -34,24 +35,20 @@ export function ProductCard({ product, showQuickAdd = true }: ProductCardProps) 
   };
 
   return (
-    <article
-      className="group flex flex-col bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#670626]/40"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
+    <article className="group flex flex-col bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-[#670626]/40">
       <div className="p-2.5 pb-0">
         <Link
           to={`/product/${product.slug}`}
           className="relative aspect-[4/3] w-full overflow-hidden bg-[#FFDDE2]/45 rounded-xl block"
         >
-          <SkinArtworkMedia
-            src={activeImage}
+          <DualSkinStack
+            frontSrc={frontImage}
+            backSrc={backImage}
             alt={product.name}
             title={product.name}
             subtitle={product.subtitle}
             accentColor={product.cardAccentColor}
-            halfChip={isDefaultHalfChip}
-            hoverZoom
+            hoverFan
           />
         </Link>
       </div>
@@ -65,7 +62,7 @@ export function ProductCard({ product, showQuickAdd = true }: ProductCardProps) 
                 <span aria-hidden="true">·</span>
               </>
             )}
-            <span className="capitalize">{product.categorySlug}</span>
+            <span>{backImage ? '2 Skins · Front + Back' : 'Front + Back Set'}</span>
             <span aria-hidden="true">·</span>
             <span>{outOfStock ? 'Sold Out' : 'In Stock'}</span>
           </div>

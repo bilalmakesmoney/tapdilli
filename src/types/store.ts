@@ -92,6 +92,7 @@ export interface OrderItemSnapshot {
   image: string;
   isCustom?: boolean;
   customImageUrl?: string;
+  customBackImageUrl?: string;
   customNote?: string;
 }
 
@@ -145,5 +146,6 @@ export interface CartItem {
   maxInventory: number;
   isCustom?: boolean;
   customImageUrl?: string;
+  customBackImageUrl?: string;
   customNote?: string;
 }

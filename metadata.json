@@ -1,10 +1,6 @@
-<<<<<<< HEAD
-{"name":"Untitled","description":"Minimalist streetwear-inspired custom metro card skins from India. Precision-cut matte vinyl skins with UPI checkout and live order tracking.","requestFramePermissions":[],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}
-=======
 {
   "name": "TAPDILLI — Custom Metro Card Skins",
   "description": "Minimalist streetwear-inspired custom metro card skins from India. Precision-cut matte vinyl skins with UPI checkout and live order tracking.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f

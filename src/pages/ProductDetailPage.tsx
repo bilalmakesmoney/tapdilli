@@ -6,6 +6,7 @@ import type { Product } from '../types/store';
 import { MetroCardPreview } from '../components/MetroCardPreview';
 import { ProductCard } from '../components/ProductCard';
 import { SkinArtworkMedia } from '../components/SkinArtworkMedia';
+import { DualSkinStack } from '../components/DualSkinStack';
 import { formatInr } from '../utils/commerce';
 
 export function ProductDetailPage() {
@@ -88,10 +89,20 @@ export function ProductDetailPage() {
   }
 
   const outOfStock = product.inventory <= 0;
+  const frontImage = product.images[0] || '';
+  const backImage =
+    product.images[1] && product.images[1] !== frontImage
+      ? product.images[1]
+      : product.backPreviewImage && product.backPreviewImage !== frontImage
+        ? product.backPreviewImage
+        : '';
   const galleryImages = [
     ...product.images,
-    ...(product.backPreviewImage ? [product.backPreviewImage] : []),
+    ...(product.backPreviewImage && !product.images.includes(product.backPreviewImage)
+      ? [product.backPreviewImage]
+      : []),
   ];
+  const hasDualPair = Boolean(frontImage && backImage);
 
   const handleAddToCart = () => {
     if (outOfStock) return;
@@ -135,7 +146,7 @@ export function ProductDetailPage() {
                       : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
                   }`}
                 >
-                  Studio Photos
+                  {hasDualPair ? 'Both Skins (Front + Back)' : 'Studio Photos'}
                 </button>
                 <button
                   type="button"
@@ -146,7 +157,7 @@ export function ProductDetailPage() {
                       : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
                   }`}
                 >
-                  Front & Back Fit Preview
+                  Card Fit Preview
                 </button>
               </div>
               {activeMedia === 'preview' && (
@@ -160,7 +171,7 @@ export function ProductDetailPage() {
                         : 'bg-[#FFF5F7] border border-[#670626]/25 text-[#670626]'
                     }`}
                   >
-                    Front
+                    Front Skin
                   </button>
                   <button
                     type="button"
@@ -171,7 +182,7 @@ export function ProductDetailPage() {
                         : 'bg-[#FFF5F7] border border-[#670626]/25 text-[#670626]'
                     }`}
                   >
-                    Back Fit
+                    Back Skin
                   </button>
                 </div>
               )}
@@ -181,14 +192,26 @@ export function ProductDetailPage() {
               <div className="space-y-3">
                 <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-2.5">
                   <div className="aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden">
-                    <SkinArtworkMedia
-                      src={galleryImages[activeImageIdx] || galleryImages[0] || ''}
-                      alt={`${product.name} view ${activeImageIdx + 1}`}
-                      title={product.name}
-                      subtitle={product.subtitle}
-                      accentColor={product.cardAccentColor}
-                      halfChip={isHalfChip}
-                    />
+                    {hasDualPair && activeImageIdx === 0 ? (
+                      <DualSkinStack
+                        frontSrc={frontImage}
+                        backSrc={backImage}
+                        alt={product.name}
+                        title={product.name}
+                        subtitle={product.subtitle}
+                        accentColor={product.cardAccentColor}
+                        hoverFan={false}
+                      />
+                    ) : (
+                      <SkinArtworkMedia
+                        src={galleryImages[activeImageIdx] || galleryImages[0] || ''}
+                        alt={`${product.name} view ${activeImageIdx + 1}`}
+                        title={product.name}
+                        subtitle={product.subtitle}
+                        accentColor={product.cardAccentColor}
+                        halfChip={isHalfChip}
+                      />
+                    )}
                   </div>
                 </div>
                 {galleryImages.length > 1 && (
@@ -198,19 +221,22 @@ export function ProductDetailPage() {
                         key={`${img}-${idx}`}
                         type="button"
                         onClick={() => setActiveImageIdx(idx)}
-                        className={`aspect-[4/3] rounded-xl overflow-hidden border cursor-pointer bg-[#FFF5F7] p-1 ${
+                        className={`flex flex-col gap-1 text-left rounded-xl overflow-hidden border cursor-pointer bg-[#FFF5F7] p-1 ${
                           activeImageIdx === idx
                             ? 'border-[#670626] ring-1 ring-[#670626]'
-                            : 'border-[#670626]/20 opacity-75 hover:opacity-100'
+                            : 'border-[#670626]/20 opacity-80 hover:opacity-100'
                         }`}
                       >
-                        <div className="w-full h-full rounded-lg overflow-hidden">
+                        <div className="w-full aspect-[4/3] rounded-lg overflow-hidden">
                           <SkinArtworkMedia
                             src={img}
-                            alt={`${product.name} thumbnail ${idx + 1}`}
+                            alt={`${product.name} ${idx === 0 ? 'Front Skin' : idx === 1 ? 'Back Skin' : `view ${idx + 1}`}`}
                             compact
                           />
                         </div>
+                        <span className="px-1 text-[11px] font-medium text-[#670626] truncate">
+                          {idx === 0 ? (hasDualPair ? 'Pair + Front' : 'Front Skin') : idx === 1 ? 'Back Skin' : `View ${idx + 1}`}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -221,7 +247,8 @@ export function ProductDetailPage() {
                 <MetroCardPreview
                   name={product.name}
                   accentColor={product.cardAccentColor}
-                  imageUrl={product.images[0]}
+                  imageUrl={frontImage}
+                  backImageUrl={backImage}
                   side={previewSide}
                   halfChip={isHalfChip}
                 />
@@ -232,10 +259,12 @@ export function ProductDetailPage() {
           {/* Right: Contiguous Purchase Module */}
           <div className="lg:col-span-5 lg:sticky lg:top-20 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 sm:p-8 space-y-6 text-[#670626]">
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#7A1F3C] font-medium">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#7A1F3C] font-medium">
                 <span className="capitalize">{product.categorySlug} Series</span>
                 <span aria-hidden="true">·</span>
-                <span>{outOfStock ? 'Out of Stock' : `${product.inventory} Ready to Dispatch`}</span>
+                <span>2 Skins Included (Front + Back)</span>
+                <span aria-hidden="true">·</span>
+                <span>{outOfStock ? 'Out of Stock' : `${product.inventory} Packs Ready`}</span>
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight mt-2 text-[#670626]">
                 {product.name}
@@ -251,7 +280,7 @@ export function ProductDetailPage() {
                     {formatInr(product.originalPriceInr)}
                   </span>
                 )}
-                <span className="text-xs text-[#7A1F3C]">Inclusive of all taxes</span>
+                <span className="text-xs text-[#7A1F3C]">Set of 2 (Front + Back) · Inclusive of taxes</span>
               </div>
             </div>
 

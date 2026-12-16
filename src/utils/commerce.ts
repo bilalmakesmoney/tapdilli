@@ -308,7 +308,7 @@ export function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
-export const CUSTOM_SKIN_PRICE_INR = 249;
+export const CUSTOM_SKIN_PRICE_INR = 99;
 
 export function isValidCustomUploadUrl(raw: string): boolean {
   const trimmed = raw.trim();
@@ -319,10 +319,11 @@ export function getCartItemKey(item: {
   productId: number;
   variant: string;
   customImageUrl?: string | null;
+  customBackImageUrl?: string | null;
   customNote?: string | null;
 }): string {
   if (item.customImageUrl) {
-    return `custom::${item.customImageUrl}::${item.variant}::${item.customNote || ''}`;
+    return `custom::${item.customImageUrl}::${item.customBackImageUrl || ''}::${item.variant}::${item.customNote || ''}`;
   }
   return `${item.productId}::${item.variant}`;
 }

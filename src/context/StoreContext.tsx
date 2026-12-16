@@ -25,9 +25,40 @@ import {
 } from '../utils/commerce';
 
 const CART_STORAGE_KEY = 'tapdilli_cart_v1';
+const STOREFRONT_CACHE_KEY = 'tapdilli_storefront_cache_v1';
+const STOREFRONT_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+interface StorefrontCachePayload {
+  ts: number;
+  settings: SiteSettings | null;
+  categories: Category[];
+  products: Product[];
+  soldCounts: Record<number, number>;
+  faqs: Faq[];
+  reviews: Review[];
+  tutorialVideos: TutorialVideo[];
+  razorpayConfigured: boolean;
+}
+
+function readStoredStorefront(): StorefrontCachePayload | null {
+  try {
+    const raw = localStorage.getItem(STOREFRONT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StorefrontCachePayload;
+    if (!parsed || typeof parsed.ts !== 'number') return null;
+    if (Date.now() - parsed.ts > STOREFRONT_CACHE_MAX_AGE_MS) return null;
+    if (!Array.isArray(parsed.products) || !Array.isArray(parsed.categories)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 export interface CustomSkinCartInput {
   imageUrl: string;
+  backImageUrl?: string;
   variant: string;
   customNote?: string;
   quantity?: number;
@@ -76,16 +107,23 @@ function readStoredCart(): CartItem[] {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [loading, setLoading] = useState(true);
+  const [initialCache] = useState<StorefrontCachePayload | null>(() => readStoredStorefront());
+  const [loading, setLoading] = useState(!initialCache);
   const [error, setError] = useState<string | null>(null);
-  const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [soldCounts, setSoldCounts] = useState<Record<number, number>>({});
-  const [faqs, setFaqs] = useState<Faq[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [tutorialVideos, setTutorialVideos] = useState<TutorialVideo[]>([]);
-  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
+  const [settings, setSettings] = useState<SiteSettings | null>(() => initialCache?.settings ?? null);
+  const [categories, setCategories] = useState<Category[]>(() => initialCache?.categories ?? []);
+  const [products, setProducts] = useState<Product[]>(() => initialCache?.products ?? []);
+  const [soldCounts, setSoldCounts] = useState<Record<number, number>>(
+    () => initialCache?.soldCounts ?? {},
+  );
+  const [faqs, setFaqs] = useState<Faq[]>(() => initialCache?.faqs ?? []);
+  const [reviews, setReviews] = useState<Review[]>(() => initialCache?.reviews ?? []);
+  const [tutorialVideos, setTutorialVideos] = useState<TutorialVideo[]>(
+    () => initialCache?.tutorialVideos ?? [],
+  );
+  const [razorpayConfigured, setRazorpayConfigured] = useState(
+    () => Boolean(initialCache?.razorpayConfigured),
+  );
 
   const [cart, setCart] = useState<CartItem[]>(() => readStoredCart());
   const [cartOpen, setCartOpen] = useState(false);
@@ -103,25 +141,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refreshStorefront = useCallback(async () => {
     try {
       setError(null);
-      const res = await fetch('/api/storefront');
+      const res = await fetch('/api/storefront', { cache: 'no-cache' });
       if (!res.ok) {
         throw new Error('Failed to load storefront data.');
       }
       const data = await res.json();
-      setSettings(data.settings ?? null);
-      setCategories(data.categories ?? []);
-      setProducts(data.products ?? []);
-      setSoldCounts(data.soldCounts ?? {});
-      setFaqs(data.faqs ?? []);
-      setReviews(data.reviews ?? []);
-      setTutorialVideos(data.tutorialVideos ?? []);
-      setRazorpayConfigured(Boolean(data.razorpayConfigured));
+      const nextPayload: StorefrontCachePayload = {
+        ts: Date.now(),
+        settings: data.settings ?? null,
+        categories: data.categories ?? [],
+        products: data.products ?? [],
+        soldCounts: data.soldCounts ?? {},
+        faqs: data.faqs ?? [],
+        reviews: data.reviews ?? [],
+        tutorialVideos: data.tutorialVideos ?? [],
+        razorpayConfigured: Boolean(data.razorpayConfigured),
+      };
+      setSettings(nextPayload.settings);
+      setCategories(nextPayload.categories);
+      setProducts(nextPayload.products);
+      setSoldCounts(nextPayload.soldCounts);
+      setFaqs(nextPayload.faqs);
+      setReviews(nextPayload.reviews);
+      setTutorialVideos(nextPayload.tutorialVideos);
+      setRazorpayConfigured(nextPayload.razorpayConfigured);
+      try {
+        localStorage.setItem(STOREFRONT_CACHE_KEY, JSON.stringify(nextPayload));
+      } catch {
+        // Ignore storage quota issues
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load store.');
+      if (!initialCache) {
+        setError(err instanceof Error ? err.message : 'Unable to load store.');
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initialCache]);
 
   useEffect(() => {
     refreshStorefront();
@@ -168,18 +224,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addCustomSkinToCart = useCallback(
     ({
       imageUrl,
+      backImageUrl,
       variant,
       customNote,
       quantity = 1,
       openDrawer = true,
     }: CustomSkinCartInput) => {
       const cleanNote = customNote?.trim().slice(0, 60) || undefined;
+      const cleanBackUrl = backImageUrl?.trim() || undefined;
       const safeQty = Math.min(20, Math.max(1, Math.floor(quantity)));
       setCart((prev) => {
         const targetKey = getCartItemKey({
           productId: 0,
           variant,
           customImageUrl: imageUrl,
+          customBackImageUrl: cleanBackUrl,
           customNote: cleanNote,
         });
         const idx = prev.findIndex((i) => getCartItemKey(i) === targetKey);
@@ -199,7 +258,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           {
             productId: 0,
             slug: 'custom-metro-skin',
-            name: 'Custom Metro Card Skin',
+            name: cleanBackUrl ? 'Custom Metro Card Skins (Front + Back)' : 'Custom Metro Card Skin',
             variant,
             priceInr: CUSTOM_SKIN_PRICE_INR,
             image: imageUrl,
@@ -207,6 +266,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             maxInventory: 20,
             isCustom: true,
             customImageUrl: imageUrl,
+            customBackImageUrl: cleanBackUrl,
             customNote: cleanNote,
           },
         ];

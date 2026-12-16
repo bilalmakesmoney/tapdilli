@@ -20,12 +20,16 @@ import {
 } from './src/db/schema.ts';
 import { ensureSeedData } from './src/db/seed.ts';
 import {
-  isConfiguredAdminEmail,
-  isLocalAdminLoginEnabled,
+  claimInitialAdminPassword,
+  clearAuthFailures,
+  isAuthRateLimited,
+  isEnvPasswordConfigured,
+  needsAdminSetup,
+  recordAuthFailure,
   requireAdmin,
   requireAuth,
-  signLocalAdminToken,
-  verifyLocalAdminPassword,
+  signAdminToken,
+  verifyAdminCredentials,
   type AuthRequest,
 } from './src/middleware/auth.ts';
 import {
@@ -124,18 +128,54 @@ async function startServer() {
   });
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '6mb' }));
+  app.use(express.json({ limit: '8mb' }));
 
-  // Serve uploaded assets safely
+  // Serve uploaded assets safely with strong browser caching
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   app.use(
     '/uploads',
     express.static(UPLOAD_DIR, {
-      setHeaders: (res) => {
+      maxAge: '7d',
+      etag: true,
+      lastModified: true,
+      setHeaders: (res, filePath) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        if (
+          filePath.includes(`${path.sep}catalog${path.sep}`) ||
+          filePath.includes(`${path.sep}reviews${path.sep}`)
+        ) {
+          res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+        }
       },
     }),
   );
+
+  // In-memory response cache for hot storefront & product routes
+  interface CachedJsonEntry {
+    json: string;
+    etag: string;
+    builtAt: number;
+  }
+  const STOREFRONT_CACHE_TTL_MS = 60_000;
+  let storefrontCache: CachedJsonEntry | null = null;
+  const productDetailCache = new Map<string, CachedJsonEntry>();
+
+  function buildJsonCacheEntry(data: unknown): CachedJsonEntry {
+    const json = JSON.stringify(data);
+    const hash = crypto.createHash('sha256').update(json).digest('hex').slice(0, 16);
+    return {
+      json,
+      etag: `"${hash}"`,
+      builtAt: Date.now(),
+    };
+  }
+
+  function invalidateStorefrontCache() {
+    storefrontCache = null;
+    productDetailCache.clear();
+  }
 
   // Public customer custom skin artwork upload
   app.post('/api/custom-skin/upload', (req: Request, res: Response) => {
@@ -162,81 +202,112 @@ async function startServer() {
     }
   });
 
-  // Public Storefront Bundle
-  app.get('/api/storefront', async (_req: Request, res: Response) => {
+  // Public Storefront Bundle (cached with ETag + stale-while-revalidate)
+  app.get('/api/storefront', async (req: Request, res: Response) => {
     try {
-      await ensureSeedData();
-      const [
-        settingsRows,
-        categoryRows,
-        productRows,
-        faqRows,
-        reviewRows,
-        videoRows,
-        orderRows,
-      ] = await Promise.all([
-        db.select().from(siteSettings).where(eq(siteSettings.key, 'main')).limit(1),
-        db.select().from(categories).orderBy(categories.sortOrder, categories.id),
-        db.select().from(products).orderBy(desc(products.popularityScore), products.id),
-        db.select().from(faqs).orderBy(faqs.sortOrder, faqs.id),
-        db
-          .select()
-          .from(reviews)
-          .where(eq(reviews.isPublished, true))
-          .orderBy(desc(reviews.createdAt)),
-        db.select().from(tutorialVideos).orderBy(tutorialVideos.sortOrder, tutorialVideos.id),
-        db
-          .select({ orderStatus: orders.orderStatus, items: orders.items })
-          .from(orders)
-          .where(ne(orders.orderStatus, 'cancelled')),
-      ]);
+      const now = Date.now();
+      if (!storefrontCache || now - storefrontCache.builtAt >= STOREFRONT_CACHE_TTL_MS) {
+        await ensureSeedData();
+        const [
+          settingsRows,
+          categoryRows,
+          productRows,
+          faqRows,
+          reviewRows,
+          videoRows,
+          orderRows,
+        ] = await Promise.all([
+          db.select().from(siteSettings).where(eq(siteSettings.key, 'main')).limit(1),
+          db.select().from(categories).orderBy(categories.sortOrder, categories.id),
+          db.select().from(products).orderBy(desc(products.popularityScore), products.id),
+          db.select().from(faqs).orderBy(faqs.sortOrder, faqs.id),
+          db
+            .select()
+            .from(reviews)
+            .where(eq(reviews.isPublished, true))
+            .orderBy(desc(reviews.createdAt)),
+          db.select().from(tutorialVideos).orderBy(tutorialVideos.sortOrder, tutorialVideos.id),
+          db
+            .select({ orderStatus: orders.orderStatus, items: orders.items })
+            .from(orders)
+            .where(ne(orders.orderStatus, 'cancelled')),
+        ]);
 
-      const soldCounts = computeProductSoldCounts(orderRows);
-      const rzp = getRazorpayConfig();
-      res.json({
-        settings: settingsRows[0] ?? null,
-        categories: categoryRows,
-        products: productRows,
-        soldCounts,
-        faqs: faqRows,
-        reviews: reviewRows,
-        tutorialVideos: videoRows,
-        razorpayConfigured: rzp.configured,
-      });
+        const soldCounts = computeProductSoldCounts(orderRows);
+        const rzp = getRazorpayConfig();
+        storefrontCache = buildJsonCacheEntry({
+          settings: settingsRows[0] ?? null,
+          categories: categoryRows,
+          products: productRows,
+          soldCounts,
+          faqs: faqRows,
+          reviews: reviewRows,
+          tutorialVideos: videoRows,
+          razorpayConfigured: rzp.configured,
+        });
+      }
+
+      res.setHeader('ETag', storefrontCache.etag);
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('Vary', 'Accept-Encoding');
+
+      if (req.headers['if-none-match'] === storefrontCache.etag) {
+        res.status(304).end();
+        return;
+      }
+
+      res.type('application/json').send(storefrontCache.json);
     } catch (error) {
       console.error('Failed to load storefront data:', error);
       res.status(500).json({ error: 'Unable to load storefront catalog.' });
     }
   });
 
-  // Single Product Detail
+  // Single Product Detail (cached with ETag)
   app.get('/api/products/:slug', async (req: Request, res: Response) => {
     try {
-      await ensureSeedData();
       const slug = String(req.params['slug'] || '').trim();
       if (!slug) {
         res.status(400).json({ error: 'Missing product slug' });
         return;
       }
-      const rows = await db
-        .select()
-        .from(products)
-        .where(eq(products.slug, slug))
-        .limit(1);
-      if (!rows[0]) {
-        res.status(404).json({ error: 'Product not found' });
+
+      const now = Date.now();
+      let cached = productDetailCache.get(slug);
+      if (!cached || now - cached.builtAt >= STOREFRONT_CACHE_TTL_MS) {
+        await ensureSeedData();
+        const rows = await db
+          .select()
+          .from(products)
+          .where(eq(products.slug, slug))
+          .limit(1);
+        if (!rows[0]) {
+          res.status(404).json({ error: 'Product not found' });
+          return;
+        }
+        const related = await db
+          .select()
+          .from(products)
+          .where(eq(products.categorySlug, rows[0].categorySlug))
+          .limit(4);
+
+        cached = buildJsonCacheEntry({
+          product: rows[0],
+          related: related.filter((p) => p.id !== rows[0].id).slice(0, 3),
+        });
+        productDetailCache.set(slug, cached);
+      }
+
+      res.setHeader('ETag', cached.etag);
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('Vary', 'Accept-Encoding');
+
+      if (req.headers['if-none-match'] === cached.etag) {
+        res.status(304).end();
         return;
       }
-      const related = await db
-        .select()
-        .from(products)
-        .where(eq(products.categorySlug, rows[0].categorySlug))
-        .limit(4);
 
-      res.json({
-        product: rows[0],
-        related: related.filter((p) => p.id !== rows[0].id).slice(0, 3),
-      });
+      res.type('application/json').send(cached.json);
     } catch (error) {
       console.error('Failed to load product:', error);
       res.status(500).json({ error: 'Unable to load product.' });
@@ -345,18 +416,40 @@ async function startServer() {
             });
             return;
           }
+          const customBackImageUrl = String(item.customBackImageUrl || '').trim();
+          if (customBackImageUrl) {
+            if (!isValidCustomUploadUrl(customBackImageUrl)) {
+              res.status(400).json({ error: 'Invalid back custom skin artwork reference.' });
+              return;
+            }
+            const backFileName = customBackImageUrl.replace(/^\/uploads\//, '');
+            const resolvedBack = path.resolve(UPLOAD_DIR, backFileName);
+            if (
+              !resolvedBack.startsWith(UPLOAD_DIR + path.sep) ||
+              !fs.existsSync(resolvedBack)
+            ) {
+              res.status(400).json({
+                error: 'Your uploaded back custom artwork could not be found. Please re-upload it.',
+              });
+              return;
+            }
+          }
+
           const customNote = String(item.customNote || '').trim().slice(0, 60) || undefined;
 
           verifiedItems.push({
             productId: 0,
             slug: 'custom-metro-skin',
-            name: 'Custom Metro Card Skin',
+            name: customBackImageUrl
+              ? 'Custom Metro Card Skins (Front + Back)'
+              : 'Custom Metro Card Skin',
             variant,
             quantity,
             priceInr: CUSTOM_SKIN_PRICE_INR,
             image: customImageUrl,
             isCustom: true,
             customImageUrl,
+            ...(customBackImageUrl ? { customBackImageUrl } : {}),
             customNote,
           });
           continue;
@@ -660,6 +753,7 @@ async function startServer() {
         return inserted;
       });
 
+      invalidateStorefrontCache();
       res.status(201).json({ order: createdOrder });
     } catch (error) {
       console.error('Verify payment failed:', error);
@@ -767,6 +861,7 @@ async function startServer() {
         })
         .returning();
 
+      invalidateStorefrontCache();
       res.status(201).json({ review: inserted });
     } catch (error) {
       console.error('Submit review failed:', error);
@@ -803,29 +898,84 @@ async function startServer() {
 
   // ================== PROTECTED ADMIN ROUTES ==================
 
-  app.get('/api/admin/auth-config', (_req: Request, res: Response) => {
-    res.json({
-      localLoginEnabled: isLocalAdminLoginEnabled(),
-    });
+  app.get('/api/admin/auth-config', async (_req: Request, res: Response) => {
+    try {
+      res.json({
+        passwordConfigured: isEnvPasswordConfigured(),
+        needsSetup: await needsAdminSetup(),
+      });
+    } catch (error) {
+      console.error('Admin auth-config failed:', error);
+      res.status(500).json({ error: 'Unable to read admin auth configuration.' });
+    }
   });
 
-  app.post('/api/admin/local-login', (req: Request, res: Response) => {
-    if (!isLocalAdminLoginEnabled()) {
-      res.status(403).json({ error: 'Local admin login is not enabled.' });
+  app.post('/api/admin/setup', async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (isAuthRateLimited(clientIp)) {
+      res.status(429).json({
+        error: 'Too many authentication attempts. Please wait 15 minutes before trying again.',
+      });
       return;
     }
 
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    const password = String(req.body?.password || '');
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      const result = await claimInitialAdminPassword(email, password);
+      if (!result.ok) {
+        recordAuthFailure(clientIp);
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
 
-    if (!isConfiguredAdminEmail(email) || !verifyLocalAdminPassword(password)) {
-      res.status(401).json({ error: 'Invalid admin email or password.' });
+      clearAuthFailures(clientIp);
+      const token = signAdminToken(result.email);
+      res.status(201).json({ token, email: result.email });
+    } catch (error) {
+      console.error('Admin setup failed:', error);
+      res.status(500).json({ error: 'Unable to initialize admin credentials.' });
+    }
+  });
+
+  const handleAdminPasswordLogin = async (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    if (isAuthRateLimited(clientIp)) {
+      res.status(429).json({
+        error: 'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+      });
       return;
     }
 
-    const token = signLocalAdminToken(email);
-    res.json({ token, email });
-  });
+    try {
+      if (await needsAdminSetup()) {
+        res.status(409).json({
+          error: 'Admin password has not been configured yet. Complete initial setup first.',
+        });
+        return;
+      }
+
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+
+      const valid = await verifyAdminCredentials(email, password);
+      if (!valid) {
+        recordAuthFailure(clientIp);
+        res.status(401).json({ error: 'Invalid admin email or password.' });
+        return;
+      }
+
+      clearAuthFailures(clientIp);
+      const token = signAdminToken(email);
+      res.json({ token, email });
+    } catch (error) {
+      console.error('Admin login failed:', error);
+      res.status(500).json({ error: 'Unable to sign in.' });
+    }
+  };
+
+  app.post('/api/admin/login', handleAdminPasswordLogin);
+  app.post('/api/admin/local-login', handleAdminPasswordLogin);
 
   app.get('/api/admin/me', requireAuth, requireAdmin, (req: AuthRequest, res: Response) => {
     res.json({
@@ -895,7 +1045,7 @@ async function startServer() {
   app.post('/api/admin/upload', requireAuth, requireAdmin, (req: AuthRequest, res: Response) => {
     try {
       const dataUrl = String(req.body?.dataUrl || '');
-      const validated = validateUploadedImageDataUrl(dataUrl, 2 * 1024 * 1024);
+      const validated = validateUploadedImageDataUrl(dataUrl, 4 * 1024 * 1024);
       if (!validated.ok) {
         res.status(400).json({ error: validated.error });
         return;
@@ -945,8 +1095,8 @@ async function startServer() {
           name,
           subtitle: String(b.subtitle || '').trim() || 'Matte Metro Card Skin',
           description: String(b.description || '').trim() || 'Precision-cut matte vinyl skin.',
-          categorySlug: String(b.categorySlug || 'minimal').trim(),
-          priceInr: Math.max(1, Math.round(Number(b.priceInr || 199))),
+          categorySlug: String(b.categorySlug || 'anime').trim(),
+          priceInr: Math.max(1, Math.round(Number(b.priceInr || 99))),
           originalPriceInr: b.originalPriceInr ? Math.round(Number(b.originalPriceInr)) : null,
           images: imgs,
           backPreviewImage: sanitizeSafeUrl(String(b.backPreviewImage || '')) || null,
@@ -964,6 +1114,7 @@ async function startServer() {
         })
         .returning();
 
+      invalidateStorefrontCache();
       res.status(201).json({ product: created });
     } catch (error) {
       console.error('Create product failed:', error);
@@ -989,8 +1140,8 @@ async function startServer() {
           name: String(b.name || '').trim(),
           subtitle: String(b.subtitle || '').trim(),
           description: String(b.description || '').trim(),
-          categorySlug: String(b.categorySlug || 'minimal').trim(),
-          priceInr: Math.max(1, Math.round(Number(b.priceInr || 199))),
+          categorySlug: String(b.categorySlug || 'anime').trim(),
+          priceInr: Math.max(1, Math.round(Number(b.priceInr || 99))),
           originalPriceInr: b.originalPriceInr ? Math.round(Number(b.originalPriceInr)) : null,
           images: imgs.length > 0 ? imgs : ['/src/assets/images/skin_oxblood_monolith_1797073954816.jpg'],
           backPreviewImage: sanitizeSafeUrl(String(b.backPreviewImage || '')) || null,
@@ -1008,6 +1159,7 @@ async function startServer() {
         .where(eq(products.id, id))
         .returning();
 
+      invalidateStorefrontCache();
       res.json({ product: updated });
     } catch (error) {
       console.error('Update product failed:', error);
@@ -1018,8 +1170,20 @@ async function startServer() {
   app.delete('/api/admin/products/:id', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const id = Number(req.params['id']);
-      await db.delete(products).where(eq(products.id, id));
-      res.json({ deleted: true });
+      if (!Number.isInteger(id)) {
+        res.status(400).json({ error: 'Invalid product ID.' });
+        return;
+      }
+      const deletedRows = await db
+        .delete(products)
+        .where(eq(products.id, id))
+        .returning({ id: products.id });
+      if (deletedRows.length === 0) {
+        res.status(404).json({ error: 'Product not found.' });
+        return;
+      }
+      invalidateStorefrontCache();
+      res.json({ deleted: true, id });
     } catch (error) {
       console.error('Delete product failed:', error);
       res.status(500).json({ error: 'Unable to delete product.' });
@@ -1049,6 +1213,7 @@ async function startServer() {
         .insert(categories)
         .values({ name, slug, description, imageUrl, sortOrder: Number(req.body?.sortOrder || 10) })
         .returning();
+      invalidateStorefrontCache();
       res.status(201).json({ category: created });
     } catch (error) {
       console.error('Create category failed:', error);
@@ -1059,6 +1224,7 @@ async function startServer() {
   app.delete('/api/admin/categories/:id', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       await db.delete(categories).where(eq(categories.id, Number(req.params['id'])));
+      invalidateStorefrontCache();
       res.json({ deleted: true });
     } catch (error) {
       console.error('Delete category failed:', error);
@@ -1097,6 +1263,7 @@ async function startServer() {
         .where(eq(orders.id, id))
         .returning();
 
+      invalidateStorefrontCache();
       res.json({ order: updated });
     } catch (error) {
       console.error('Update order failed:', error);
@@ -1133,6 +1300,7 @@ async function startServer() {
         .where(eq(siteSettings.key, 'main'))
         .returning();
 
+      invalidateStorefrontCache();
       res.json({ settings: updated });
     } catch (error) {
       console.error('Update settings failed:', error);
@@ -1152,6 +1320,7 @@ async function startServer() {
           sortOrder: Number(req.body?.sortOrder || 20),
         })
         .returning();
+      invalidateStorefrontCache();
       res.status(201).json({ faq: created });
     } catch (error) {
       console.error('Create FAQ failed:', error);
@@ -1170,6 +1339,7 @@ async function startServer() {
         })
         .where(eq(faqs.id, Number(req.params['id'])))
         .returning();
+      invalidateStorefrontCache();
       res.json({ faq: updated });
     } catch (error) {
       console.error('Update FAQ failed:', error);
@@ -1180,6 +1350,7 @@ async function startServer() {
   app.delete('/api/admin/faqs/:id', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       await db.delete(faqs).where(eq(faqs.id, Number(req.params['id'])));
+      invalidateStorefrontCache();
       res.json({ deleted: true });
     } catch (error) {
       console.error('Delete FAQ failed:', error);
@@ -1205,6 +1376,7 @@ async function startServer() {
           sortOrder: Number(req.body?.sortOrder || 5),
         })
         .returning();
+      invalidateStorefrontCache();
       res.status(201).json({ video: created });
     } catch (error) {
       console.error('Create video failed:', error);
@@ -1225,6 +1397,7 @@ async function startServer() {
         })
         .where(eq(tutorialVideos.id, Number(req.params['id'])))
         .returning();
+      invalidateStorefrontCache();
       res.json({ video: updated });
     } catch (error) {
       console.error('Update video failed:', error);
@@ -1235,6 +1408,7 @@ async function startServer() {
   app.delete('/api/admin/videos/:id', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       await db.delete(tutorialVideos).where(eq(tutorialVideos.id, Number(req.params['id'])));
+      invalidateStorefrontCache();
       res.json({ deleted: true });
     } catch (error) {
       console.error('Delete video failed:', error);
@@ -1250,6 +1424,7 @@ async function startServer() {
         .set({ isPublished: Boolean(req.body?.isPublished) })
         .where(eq(reviews.id, Number(req.params['id'])))
         .returning();
+      invalidateStorefrontCache();
       res.json({ review: updated });
     } catch (error) {
       console.error('Toggle review failed:', error);
@@ -1260,6 +1435,7 @@ async function startServer() {
   app.delete('/api/admin/reviews/:id', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       await db.delete(reviews).where(eq(reviews.id, Number(req.params['id'])));
+      invalidateStorefrontCache();
       res.json({ deleted: true });
     } catch (error) {
       console.error('Delete review failed:', error);
@@ -1339,8 +1515,23 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        maxAge: '30d',
+        etag: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }

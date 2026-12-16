@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatInr, getCartItemKey } from '../utils/commerce';
+import { DualSkinStack } from './DualSkinStack';
 import { SkinArtworkMedia } from './SkinArtworkMedia';
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -444,7 +445,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     Your bag is empty
                   </p>
                   <p className="text-sm text-[#7A1F3C] mt-1 max-w-xs">
-                    Explore precision-cut matte metro card skins starting at ₹189.
+                    Explore precision-cut matte metro card skins—2 skins (Front + Back) starting at ₹99.
                   </p>
                   <button
                     type="button"
@@ -463,11 +464,20 @@ export function Layout({ children }: { children: ReactNode }) {
                   return (
                     <div key={itemKey} className="py-4 flex gap-4 first:pt-0">
                       <div className="w-20 h-14 bg-[#FFDDE2]/40 border border-[#670626]/15 shrink-0 rounded-lg overflow-hidden">
-                        <SkinArtworkMedia
-                          src={item.image}
-                          alt={item.name}
-                          compact
-                        />
+                        {item.customBackImageUrl ? (
+                          <DualSkinStack
+                            frontSrc={item.image}
+                            backSrc={item.customBackImageUrl}
+                            alt={item.name}
+                            hoverFan={false}
+                          />
+                        ) : (
+                          <SkinArtworkMedia
+                            src={item.image}
+                            alt={item.name}
+                            compact
+                          />
+                        )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">

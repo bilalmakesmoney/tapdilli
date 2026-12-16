@@ -23,6 +23,7 @@ import {
   validateIndianCheckoutForm,
 } from './commerce';
 import { validateUploadedImageDataUrl } from './upload';
+import { detectDualCardBoxes } from './sheetSplitter';
 
 test('calculateCartTotals computes subtotal, free shipping, and percentage discount', () => {
   const totals = calculateCartTotals(
@@ -157,11 +158,7 @@ test('sanitizeSafeUrl blocks javascript schemes and converts YouTube links', () 
 });
 
 test('custom upload validation accepts valid PNG magic bytes and rejects spoofed or invalid URLs', () => {
-<<<<<<< HEAD
   assert.equal(CUSTOM_SKIN_PRICE_INR, 99);
-=======
-  assert.equal(CUSTOM_SKIN_PRICE_INR, 249);
->>>>>>> 081256559e9dc241a6efa2ce9f5e237b5571577f
   assert.equal(isValidCustomUploadUrl('/uploads/custom_17123456_abcd1234.png'), true);
   assert.equal(isValidCustomUploadUrl('/uploads/../etc/passwd.png'), false);
   assert.equal(isValidCustomUploadUrl('https://evil.example/a.png'), false);
@@ -176,7 +173,14 @@ test('custom upload validation accepts valid PNG magic bytes and rejects spoofed
     variant: 'Full Cover · Matte Vinyl',
     customImageUrl: '/uploads/custom_2_bb.png',
   });
+  const keyC = getCartItemKey({
+    productId: 0,
+    variant: 'Full Cover · Matte Vinyl',
+    customImageUrl: '/uploads/custom_1_aa.png',
+    customBackImageUrl: '/uploads/custom_3_cc.png',
+  });
   assert.notEqual(keyA, keyB);
+  assert.notEqual(keyA, keyC);
 
   const pngBytes = Buffer.from([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -302,6 +306,90 @@ test('featured category selector picks latest skin per category and showcase ran
   const showcaseNoSales = getMostSoldShowcaseProducts(prods, {}, 4);
   assert.equal(showcaseNoSales.length, 3);
   assert.equal(showcaseNoSales[0].product.name, 'Tokyo Ghoul');
+});
+
+test('detectDualCardBoxes locates top and bottom skins on a dual-skin sheet', () => {
+  const width = 400;
+  const height = 800;
+  const rgba = new Uint8Array(width * height * 4);
+  // White plaster-like background (238, 236, 232)
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 238;
+    rgba[i + 1] = 236;
+    rgba[i + 2] = 232;
+    rgba[i + 3] = 255;
+  }
+  const paintCard = (x0: number, y0: number, cw: number, ch: number, rgb: [number, number, number]) => {
+    for (let y = y0; y < y0 + ch; y++) {
+      for (let x = x0; x < x0 + cw; x++) {
+        const idx = (y * width + x) * 4;
+        rgba[idx] = rgb[0];
+        rgba[idx + 1] = rgb[1];
+        rgba[idx + 2] = rgb[2];
+      }
+    }
+  };
+  paintCard(55, 160, 290, 184, [15, 110, 165]);
+  paintCard(55, 420, 290, 184, [18, 24, 30]);
+
+  const { frontBox, backBox } = detectDualCardBoxes(rgba, width, height);
+  assert.ok(frontBox.x >= 55 && frontBox.x <= 62);
+  assert.ok(frontBox.y >= 160 && frontBox.y <= 166);
+  assert.ok(frontBox.width >= 278 && frontBox.width <= 290);
+  assert.ok(backBox.y >= 420 && backBox.y <= 426);
+  assert.ok(backBox.width >= 278 && backBox.width <= 290);
+});
+
+test('createMemoryDb persists products and deletions across reloads', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { eq } = await import('drizzle-orm');
+  const { createMemoryDb } = await import('../db/memory');
+  const { products } = await import('../db/schema');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tapdilli-db-test-'));
+  const dbPath = path.join(tmpDir, 'db.json');
+
+  try {
+    const db1 = createMemoryDb(dbPath);
+    await db1.insert(products).values([
+      {
+        slug: 'keep-skin',
+        name: 'Keep Skin',
+        subtitle: 'Matte',
+        description: 'Desc',
+        categorySlug: 'anime',
+        priceInr: 99,
+        images: ['/uploads/a.jpg'],
+        variants: ['Full Cover'],
+      },
+      {
+        slug: 'delete-skin',
+        name: 'Delete Skin',
+        subtitle: 'Matte',
+        description: 'Desc',
+        categorySlug: 'anime',
+        priceInr: 99,
+        images: ['/uploads/b.jpg'],
+        variants: ['Full Cover'],
+      },
+    ]);
+
+    const deleted = await db1
+      .delete(products)
+      .where(eq(products.slug, 'delete-skin'))
+      .returning({ id: products.id, slug: products.slug });
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].slug, 'delete-skin');
+
+    const db2 = createMemoryDb(dbPath);
+    const rows = await db2.select().from(products);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].slug, 'keep-skin');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 

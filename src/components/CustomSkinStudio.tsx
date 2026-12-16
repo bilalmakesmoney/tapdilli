@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   ImagePlus,
   Minus,
@@ -9,22 +10,31 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CUSTOM_SKIN_PRICE_INR, formatInr } from '../utils/commerce';
+import { DualSkinStack } from './DualSkinStack';
+
+type SkinSlot = 'front' | 'back';
+type PreviewMode = 'stack' | 'front' | 'back';
 
 export function CustomSkinStudio() {
   const { addCustomSkinToCart } = useStore();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const frontInputRef = useRef<HTMLInputElement | null>(null);
+  const backInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [uploadedUrl, setUploadedUrl] = useState<string>('');
-  const [fileName, setFileName] = useState<string>('');
+  const [frontUrl, setFrontUrl] = useState<string>('');
+  const [frontFileName, setFrontFileName] = useState<string>('');
+  const [backUrl, setBackUrl] = useState<string>('');
+  const [backFileName, setBackFileName] = useState<string>('');
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('front');
+
   const [customNote, setCustomNote] = useState('');
   const [quantity, setQuantity] = useState(1);
 
-  const [uploading, setUploading] = useState(false);
-  const [dragActive, setDragActive] = useState(false);
+  const [uploadingSlot, setUploadingSlot] = useState<SkinSlot | null>(null);
+  const [dragSlot, setDragSlot] = useState<SkinSlot | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [addedSuccess, setAddedSuccess] = useState(false);
 
-  const processFile = async (file: File) => {
+  const processFile = async (file: File, slot: SkinSlot) => {
     setErrorMsg(null);
     setAddedSuccess(false);
 
@@ -37,7 +47,7 @@ export function CustomSkinStudio() {
       return;
     }
 
-    setUploading(true);
+    setUploadingSlot(slot);
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -56,60 +66,94 @@ export function CustomSkinStudio() {
         throw new Error(data.error || 'Could not upload your image.');
       }
 
-      setUploadedUrl(data.url);
-      setFileName(file.name);
+      if (slot === 'front') {
+        setFrontUrl(data.url);
+        setFrontFileName(file.name);
+        setPreviewMode(backUrl ? 'stack' : 'front');
+      } else {
+        setBackUrl(data.url);
+        setBackFileName(file.name);
+        setPreviewMode(frontUrl ? 'stack' : 'back');
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to upload image.');
     } finally {
-      setUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+      setUploadingSlot(null);
+      const ref = slot === 'front' ? frontInputRef.current : backInputRef.current;
+      if (ref) {
+        ref.value = '';
       }
     }
   };
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (slot: SkinSlot) => (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      void processFile(file);
+      void processFile(file, slot);
     }
   };
 
-  const handleDrop = (e: DragEvent<HTMLLabelElement>) => {
+  const handleDrop = (slot: SkinSlot) => (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
-    setDragActive(false);
+    setDragSlot(null);
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      void processFile(file);
+      void processFile(file, slot);
     }
   };
 
-  const handleResetImage = () => {
-    setUploadedUrl('');
-    setFileName('');
+  const handleResetSlot = (slot: SkinSlot) => {
     setErrorMsg(null);
     setAddedSuccess(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+    if (slot === 'front') {
+      setFrontUrl('');
+      setFrontFileName('');
+      if (frontInputRef.current) frontInputRef.current.value = '';
+      setPreviewMode(backUrl ? 'back' : 'front');
+    } else {
+      setBackUrl('');
+      setBackFileName('');
+      if (backInputRef.current) backInputRef.current.value = '';
+      setPreviewMode('front');
     }
+  };
+
+  const handleSwapSkins = () => {
+    if (!frontUrl || !backUrl) return;
+    setFrontUrl(backUrl);
+    setFrontFileName(backFileName);
+    setBackUrl(frontUrl);
+    setBackFileName(frontFileName);
+    setAddedSuccess(false);
   };
 
   const handleAddCustomToBag = () => {
     setErrorMsg(null);
-    if (!uploadedUrl) {
-      setErrorMsg('Upload an image first so we can print your custom metro card skin.');
+    if (!frontUrl) {
+      setErrorMsg(
+        backUrl
+          ? 'Please also upload Skin 1 (Front Artwork) or move your design to Skin 1.'
+          : 'Upload an image for Skin 1 (Front) first so we can print your custom metro card skin.',
+      );
       return;
     }
 
     addCustomSkinToCart({
-      imageUrl: uploadedUrl,
-      variant: 'Matte Vinyl (Full Cover)',
+      imageUrl: frontUrl,
+      backImageUrl: backUrl || undefined,
+      variant: backUrl ? 'Matte Vinyl (Front + Back Pair)' : 'Matte Vinyl (Full Cover)',
       customNote,
       quantity,
       openDrawer: true,
     });
     setAddedSuccess(true);
   };
+
+  const hasBoth = Boolean(frontUrl && backUrl);
+  const activeSingleUrl =
+    previewMode === 'back' && backUrl ? backUrl : frontUrl || backUrl;
+  const activeSingleName =
+    previewMode === 'back' && backUrl ? backFileName : frontFileName || backFileName;
 
   return (
     <section
@@ -118,128 +162,304 @@ export function CustomSkinStudio() {
     >
       <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
         {/* Left: Live ISO-7810 Metro Card Preview Stage */}
-        <div className="lg:col-span-6 bg-[#FFDDE2]/55 border-b lg:border-b-0 lg:border-r border-[#670626]/15 p-6 sm:p-10 flex flex-col items-center justify-center gap-6">
-          <div className="w-full max-w-md flex items-center justify-between text-xs text-[#7A1F3C]">
+        <div className="lg:col-span-6 bg-[#FFDDE2]/55 border-b lg:border-b-0 lg:border-r border-[#670626]/15 p-6 sm:p-10 flex flex-col items-center justify-center gap-5">
+          <div className="w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A1F3C]">
             <span className="uppercase tracking-[0.16em] font-semibold text-[#670626]">
               Live Card Preview
             </span>
-            <span className="font-mono-tabular">85.6 × 53.98 mm</span>
-          </div>
-
-          <div
-            data-testid="custom-card-preview"
-            className="w-full max-w-md aspect-[1.586/1] rounded-xl border border-[#670626]/30 bg-[#1D060D] relative overflow-hidden shadow-sm select-none"
-          >
-            {uploadedUrl ? (
-              <img
-                src={uploadedUrl}
-                alt={fileName ? `Custom metro card skin preview: ${fileName}` : 'Custom metro card skin preview'}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#1D060D] text-[#FFF5F7]">
-                <div className="w-10 h-10 rounded-xl border border-[#FFBDC5]/45 flex items-center justify-center mb-3">
-                  <ImagePlus className="w-5 h-5 text-[#FFBDC5]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5">
+              {(frontUrl || backUrl) && (
+                <div className="inline-flex rounded-full bg-white/80 border border-[#670626]/20 p-0.5 text-[11px]">
+                  {hasBoth && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('stack')}
+                      className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer transition-colors ${
+                        previewMode === 'stack'
+                          ? 'bg-[#670626] text-[#FFF5F7]'
+                          : 'text-[#670626] hover:bg-[#FFDDE2]/50'
+                      }`}
+                    >
+                      Pair (2)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('front')}
+                    className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer transition-colors ${
+                      previewMode === 'front' || (!hasBoth && previewMode === 'stack')
+                        ? 'bg-[#670626] text-[#FFF5F7]'
+                        : 'text-[#670626] hover:bg-[#FFDDE2]/50'
+                    }`}
+                  >
+                    Front
+                  </button>
+                  {backUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode('back')}
+                      className={`px-2.5 py-0.5 rounded-full font-medium cursor-pointer transition-colors ${
+                        previewMode === 'back'
+                          ? 'bg-[#670626] text-[#FFF5F7]'
+                          : 'text-[#670626] hover:bg-[#FFDDE2]/50'
+                      }`}
+                    >
+                      Back
+                    </button>
+                  )}
                 </div>
-                <p className="font-display text-lg font-semibold tracking-tight">
-                  Your Artwork Here
-                </p>
-                <p className="text-xs text-[#FFF5F7]/75 mt-1 max-w-[240px]">
-                  Upload a photo, illustration, or graphic to preview how it fits your metro card.
-                </p>
-              </div>
-            )}
-
-            {/* Subtle matte vinyl sheen */}
-            <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-black/10 via-transparent to-white/10" />
+              )}
+              <span className="font-mono-tabular">85.6 × 53.98 mm</span>
+            </div>
           </div>
+
+          {hasBoth && previewMode === 'stack' ? (
+            <div
+              data-testid="custom-card-preview"
+              className="w-full max-w-md aspect-[4/3] rounded-2xl border border-[#670626]/25 overflow-hidden shadow-sm select-none"
+            >
+              <DualSkinStack
+                frontSrc={frontUrl}
+                backSrc={backUrl}
+                alt="Custom Front and Back Metro Card Skins"
+                hoverFan={false}
+              />
+            </div>
+          ) : (
+            <div
+              data-testid="custom-card-preview"
+              className="w-full max-w-md aspect-[1.586/1] rounded-xl border border-[#670626]/30 bg-[#1D060D] relative overflow-hidden shadow-sm select-none"
+            >
+              {activeSingleUrl ? (
+                <img
+                  src={activeSingleUrl}
+                  alt={
+                    activeSingleName
+                      ? `Custom metro card skin preview: ${activeSingleName}`
+                      : 'Custom metro card skin preview'
+                  }
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#1D060D] text-[#FFF5F7]">
+                  <div className="w-10 h-10 rounded-xl border border-[#FFBDC5]/45 flex items-center justify-center mb-3">
+                    <ImagePlus className="w-5 h-5 text-[#FFBDC5]" aria-hidden="true" />
+                  </div>
+                  <p className="font-display text-lg font-semibold tracking-tight">
+                    Your Artwork Here
+                  </p>
+                  <p className="text-xs text-[#FFF5F7]/75 mt-1 max-w-[260px]">
+                    Upload one image or upload two custom designs for your Front &amp; Back metro card skins.
+                  </p>
+                </div>
+              )}
+
+              {/* Subtle matte vinyl sheen */}
+              <div className="absolute inset-0 pointer-events-none bg-gradient-to-tr from-black/10 via-transparent to-white/10" />
+            </div>
+          )}
 
           <div className="w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-xs text-[#4E0A20]">
-            <span>
-              {uploadedUrl
-                ? `Uploaded: ${fileName || 'Custom artwork'}`
-                : 'Works with DMRC, NCMC & RuPay transit cards'}
+            <span className="truncate max-w-[260px]">
+              {hasBoth
+                ? `Pair ready: ${frontFileName || 'Front'} + ${backFileName || 'Back'}`
+                : activeSingleUrl
+                  ? `Uploaded: ${activeSingleName || 'Custom artwork'}`
+                  : 'Works with DMRC, NCMC & RuPay transit cards'}
             </span>
-            {uploadedUrl && (
-              <button
-                type="button"
-                onClick={handleResetImage}
-                className="inline-flex items-center gap-1 text-[#670626] hover:text-[#4B041B] underline cursor-pointer font-medium"
-              >
-                <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                <span>Remove image</span>
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {hasBoth && (
+                <button
+                  type="button"
+                  onClick={handleSwapSkins}
+                  className="inline-flex items-center gap-1 text-[#670626] hover:text-[#4B041B] underline cursor-pointer font-medium"
+                >
+                  <ArrowLeftRight className="w-3 h-3" aria-hidden="true" />
+                  <span>Swap Front/Back</span>
+                </button>
+              )}
+              {(frontUrl || backUrl) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleResetSlot('front');
+                    handleResetSlot('back');
+                  }}
+                  className="inline-flex items-center gap-1 text-[#670626] hover:text-[#4B041B] underline cursor-pointer font-medium"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Clear all</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Right: Upload & Custom Configuration */}
-        <div className="lg:col-span-6 p-6 sm:p-10 flex flex-col justify-between space-y-6 text-[#670626]">
+        <div className="lg:col-span-6 p-6 sm:p-10 flex flex-col justify-between space-y-5 text-[#670626]">
           <div className="space-y-2">
             <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
-              Custom Print Studio
+              Custom Print Studio · 2-Skin Pack
             </p>
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#670626] headline-balance">
-                Put Your Own Image on a Metro Card
+                Put Your Own Images on a Metro Card
               </h2>
               <span className="font-mono-tabular text-xl font-bold text-[#670626] shrink-0">
                 {formatInr(CUSTOM_SKIN_PRICE_INR)}
               </span>
             </div>
             <p className="text-sm text-[#4E0A20] leading-relaxed">
-              Upload any photo, artwork, or poster. We print it in high-definition on 0.18mm bubble-free matte vinyl and die-cut it for your card.
+              Upload one design or customize both Front &amp; Back skins with two different images at the same {formatInr(CUSTOM_SKIN_PRICE_INR)} price. Printed on 0.18mm bubble-free matte vinyl.
             </p>
           </div>
 
-          {/* File Upload Input */}
-          <div>
-            <input
-              ref={fileInputRef}
-              id="custom-skin-file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleFileChange}
-              className="sr-only"
-            />
-            <label
-              htmlFor="custom-skin-file"
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragActive(true);
-              }}
-              onDragLeave={() => setDragActive(false)}
-              onDrop={handleDrop}
-              className={`flex items-center justify-between gap-4 border border-dashed rounded-xl p-4 cursor-pointer transition-colors ${
-                dragActive
-                  ? 'border-[#670626] bg-[#FFBDC5]/40'
-                  : uploadedUrl
-                    ? 'border-[#670626] bg-[#FFDDE2]/35'
-                    : 'border-[#670626]/35 hover:border-[#670626] bg-white/80'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-lg bg-[#FFF5F7] border border-[#670626]/20 flex items-center justify-center shrink-0">
-                  <ImagePlus className="w-4 h-4 text-[#670626]" aria-hidden="true" />
+          {/* Two Skin Upload Slots */}
+          <div className="space-y-3">
+            {/* Slot 1: Front Skin */}
+            <div>
+              <input
+                ref={frontInputRef}
+                id="custom-skin-file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleFileChange('front')}
+                className="sr-only"
+              />
+              <label
+                htmlFor="custom-skin-file"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragSlot('front');
+                }}
+                onDragLeave={() => setDragSlot(null)}
+                onDrop={handleDrop('front')}
+                className={`flex items-center justify-between gap-3 border border-dashed rounded-xl p-3.5 cursor-pointer transition-colors ${
+                  dragSlot === 'front'
+                    ? 'border-[#670626] bg-[#FFBDC5]/40'
+                    : frontUrl
+                      ? 'border-[#670626] bg-[#FFDDE2]/35'
+                      : 'border-[#670626]/35 hover:border-[#670626] bg-white/80'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-8 rounded-md bg-[#FFF5F7] border border-[#670626]/20 flex items-center justify-center shrink-0 overflow-hidden">
+                    {frontUrl ? (
+                      <img
+                        src={frontUrl}
+                        alt="Front custom skin thumbnail"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImagePlus className="w-4 h-4 text-[#670626]" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[#670626] truncate">
+                      {uploadingSlot === 'front'
+                        ? 'Uploading Skin 1 (Front)...'
+                        : frontUrl
+                          ? `Skin 1 (Front): ${frontFileName || 'Uploaded'}`
+                          : 'Skin 1 · Front Artwork (Required)'}
+                    </p>
+                    <p className="text-[11px] text-[#7A1F3C]">
+                      PNG, JPEG, or WebP · Max 4 MB
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#670626] truncate">
-                    {uploading
-                      ? 'Uploading artwork...'
-                      : uploadedUrl
-                        ? 'Upload a different image'
-                        : 'Choose image from device'}
-                  </p>
-                  <p className="text-xs text-[#7A1F3C]">
-                    PNG, JPEG, or WebP · Max 4 MB · Full image shown on card
-                  </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  {frontUrl && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleResetSlot('front');
+                      }}
+                      className="text-[11px] underline text-[#7A1F3C] hover:text-[#670626] px-1 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <span className="px-3 py-1.5 rounded-full bg-[#FFF5F7] border border-[#670626]/30 text-xs font-medium text-[#670626] whitespace-nowrap">
+                    {frontUrl ? 'Replace' : 'Browse'}
+                  </span>
                 </div>
-              </div>
-              <span className="px-3.5 py-1.5 rounded-full bg-[#FFF5F7] border border-[#670626]/30 text-xs font-medium text-[#670626] whitespace-nowrap shrink-0">
-                {uploadedUrl ? 'Replace' : 'Browse'}
-              </span>
-            </label>
+              </label>
+            </div>
+
+            {/* Slot 2: Back Skin (Optional) */}
+            <div>
+              <input
+                ref={backInputRef}
+                id="custom-skin-back-file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleFileChange('back')}
+                className="sr-only"
+              />
+              <label
+                htmlFor="custom-skin-back-file"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragSlot('back');
+                }}
+                onDragLeave={() => setDragSlot(null)}
+                onDrop={handleDrop('back')}
+                className={`flex items-center justify-between gap-3 border border-dashed rounded-xl p-3.5 cursor-pointer transition-colors ${
+                  dragSlot === 'back'
+                    ? 'border-[#670626] bg-[#FFBDC5]/40'
+                    : backUrl
+                      ? 'border-[#670626] bg-[#FFDDE2]/35'
+                      : 'border-[#670626]/30 hover:border-[#670626] bg-white/65'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-11 h-8 rounded-md bg-[#FFF5F7] border border-[#670626]/20 flex items-center justify-center shrink-0 overflow-hidden">
+                    {backUrl ? (
+                      <img
+                        src={backUrl}
+                        alt="Back custom skin thumbnail"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImagePlus className="w-4 h-4 text-[#7A1F3C]" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[#670626] truncate">
+                      {uploadingSlot === 'back'
+                        ? 'Uploading Skin 2 (Back)...'
+                        : backUrl
+                          ? `Skin 2 (Back): ${backFileName || 'Uploaded'}`
+                          : 'Skin 2 · Back Artwork (Optional)'}
+                    </p>
+                    <p className="text-[11px] text-[#7A1F3C]">
+                      Add a second design for the back side · Same {formatInr(CUSTOM_SKIN_PRICE_INR)} pack
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {backUrl && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleResetSlot('back');
+                      }}
+                      className="text-[11px] underline text-[#7A1F3C] hover:text-[#670626] px-1 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <span className="px-3 py-1.5 rounded-full bg-[#FFF5F7] border border-[#670626]/30 text-xs font-medium text-[#670626] whitespace-nowrap">
+                    {backUrl ? 'Replace' : 'Browse'}
+                  </span>
+                </div>
+              </label>
+            </div>
           </div>
 
           {/* Optional Print Note */}
@@ -256,7 +476,7 @@ export function CustomSkinStudio() {
               maxLength={60}
               value={customNote}
               onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="e.g. Keep subject centered"
+              placeholder="e.g. Keep subject centered on both skins"
               className="w-full bg-white border border-[#670626]/25 rounded-full px-4 py-2.5 text-xs text-[#670626] placeholder:text-[#7A1F3C]/70 focus:outline-none focus:border-[#670626]"
             />
           </div>
@@ -273,7 +493,11 @@ export function CustomSkinStudio() {
           {addedSuccess && !errorMsg && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-900 flex items-center gap-2">
               <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Custom metro card skin added to your shopping bag.</span>
+              <span>
+                {backUrl
+                  ? 'Custom Front + Back metro card skins added to your shopping bag.'
+                  : 'Custom metro card skin added to your shopping bag.'}
+              </span>
             </div>
           )}
 
@@ -303,13 +527,14 @@ export function CustomSkinStudio() {
 
             <button
               type="button"
-              disabled={uploading}
+              disabled={uploadingSlot !== null}
               onClick={handleAddCustomToBag}
               className="flex-1 py-3.5 px-6 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
             >
               <ShoppingBag className="w-4 h-4" aria-hidden="true" />
               <span>
-                Add Custom Skin to Bag · {formatInr(CUSTOM_SKIN_PRICE_INR * quantity)}
+                {backUrl ? 'Add 2 Custom Skins to Bag' : 'Add Custom Skin to Bag'} ·{' '}
+                {formatInr(CUSTOM_SKIN_PRICE_INR * quantity)}
               </span>
             </button>
           </div>

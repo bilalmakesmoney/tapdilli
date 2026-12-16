@@ -63,7 +63,7 @@ export function ShopPage() {
             Metro Card Skins
           </h1>
           <p className="text-sm text-[#4E0A20] max-w-md">
-            Precision die-cut 0.18mm matte vinyl wraps. Choose Full Cover or Half Chip on any product page.
+            Precision die-cut 0.18mm matte vinyl wraps—every ₹99 pack includes 2 skins (1 Front + 1 Back).
           </p>
         </div>
       </div>
