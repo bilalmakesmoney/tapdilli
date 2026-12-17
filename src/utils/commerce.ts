@@ -85,6 +85,114 @@ export function calculateCartTotals(
   };
 }
 
+export type ShippingZone = 'delhi' | 'delhi_ncr' | 'other_states';
+
+export const SHIPPING_RATES_INR: Record<ShippingZone, number> = {
+  delhi: 49,
+  delhi_ncr: 69,
+  other_states: 99,
+};
+
+export const SHIPPING_ZONE_OPTIONS: ReadonlyArray<{
+  id: ShippingZone;
+  label: string;
+  description: string;
+  rateInr: number;
+}> = [
+  {
+    id: 'delhi',
+    label: 'Delhi',
+    description: 'New Delhi & all 110xxx PINs',
+    rateInr: SHIPPING_RATES_INR.delhi,
+  },
+  {
+    id: 'delhi_ncr',
+    label: 'Delhi NCR',
+    description: 'Noida, Gurugram, Faridabad, Ghaziabad',
+    rateInr: SHIPPING_RATES_INR.delhi_ncr,
+  },
+  {
+    id: 'other_states',
+    label: 'Other States',
+    description: 'Rest of India',
+    rateInr: SHIPPING_RATES_INR.other_states,
+  },
+];
+
+const NCR_CITY_PATTERN =
+  /\b(noida|greater\s+noida|gurugram|gurgaon|faridabad|ghaziabad|sahibabad|indirapuram|vaishali|vasundhara|kaushambi|manesar|bahadurgarh|sonipat|kundli|ballabgarh|bhiwadi|dadri|delhi\s*ncr|ncr)\b/i;
+
+const NCR_STATES = new Set(['haryana', 'uttar pradesh', 'rajasthan', 'delhi ncr']);
+
+function isDelhiNcrPin(pin: string): boolean {
+  if (!/^\d{6}$/.test(pin)) return false;
+  return (
+    pin.startsWith('2013') || // Noida / Greater Noida
+    pin.startsWith('2010') || // Ghaziabad
+    pin.startsWith('2012') || // Modinagar / Muradnagar NCR
+    pin.startsWith('122') || // Gurugram / Manesar
+    pin.startsWith('121') || // Faridabad / Palwal
+    pin.startsWith('1245') || // Bahadurgarh
+    pin.startsWith('1310') || // Sonipat / Kundli
+    pin === '301019' // Bhiwadi
+  );
+}
+
+export function inferShippingZone(input: {
+  shippingZone?: string | null;
+  state?: string | null;
+  city?: string | null;
+  pinCode?: string | null;
+}): ShippingZone {
+  const st = (input.state ?? '').trim().toLowerCase();
+  const ct = (input.city ?? '').trim().toLowerCase();
+  const pin = (input.pinCode ?? '').trim();
+  const requested = (input.shippingZone ?? '').trim() as ShippingZone;
+
+  // Explicit Delhi check first (PIN 110xxx or Delhi state/city)
+  if (/^110\d{3}$/.test(pin)) {
+    return 'delhi';
+  }
+  if (isDelhiNcrPin(pin) || NCR_CITY_PATTERN.test(ct) || st === 'delhi ncr') {
+    return 'delhi_ncr';
+  }
+  if (
+    st === 'delhi' ||
+    st === 'new delhi' ||
+    st === 'nct of delhi' ||
+    /^(new\s+)?delhi$/.test(ct)
+  ) {
+    return 'delhi';
+  }
+
+  if (requested === 'delhi_ncr' && (!st || NCR_STATES.has(st))) {
+    return 'delhi_ncr';
+  }
+  if (requested === 'other_states') {
+    return 'other_states';
+  }
+
+  return 'other_states';
+}
+
+export function getShippingFeeForZone(
+  zone: ShippingZone,
+  delhiFeeOverride?: number | null,
+): number {
+  if (zone === 'delhi') {
+    return typeof delhiFeeOverride === 'number' &&
+      Number.isFinite(delhiFeeOverride) &&
+      delhiFeeOverride >= 0
+      ? Math.round(delhiFeeOverride)
+      : SHIPPING_RATES_INR.delhi;
+  }
+  return SHIPPING_RATES_INR[zone];
+}
+
+export function getShippingZoneLabel(zone: ShippingZone): string {
+  return SHIPPING_ZONE_OPTIONS.find((opt) => opt.id === zone)?.label ?? 'Other States';
+}
+
 export interface CheckoutFormInput {
   customerName: string;
   customerPhone: string;

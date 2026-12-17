@@ -254,28 +254,47 @@ async function runSeed(): Promise<void> {
     ]);
   }
 
-  const [{ value: videoCount }] = await db
-    .select({ value: count() })
-    .from(tutorialVideos);
-  if (videoCount === 0) {
-    await db.insert(tutorialVideos).values([
-      {
-        title: '60-Second Bubble-Free Application Guide',
-        description:
-          'Watch how to clean your card, align the top corner edge, and smooth the vinyl wrap cleanly.',
-        videoUrl: 'https://www.youtube.com/embed/ScMzIvxBSi4',
-        durationLabel: '0:58',
-        sortOrder: 1,
-      },
-      {
-        title: 'Clean Removal & Card Swap Walkthrough',
-        description:
-          'How to peel off an older skin cleanly without residue before applying a fresh drop.',
-        videoUrl: 'https://www.youtube.com/embed/aqz-KE-bpKQ',
-        durationLabel: '0:35',
-        sortOrder: 2,
-      },
-    ]);
+  const HOW_TO_APPLY_VIDEO = {
+    title: 'How to Apply Your Metro Card Skin',
+    description:
+      'Align from one edge, peel the backing while smoothing with steady pressure, and trim any excess for a clean wrap.',
+    videoUrl: '/assets/aistudio/WhatsApp_Video_2026-12-13_at_11.46.25_PM_4909aae7.mp4',
+    durationLabel: '0:18',
+    sortOrder: 1,
+  };
+
+  const [videosMarker] = await db
+    .select({ id: siteSettings.id })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, 'videos_seeded_v2'))
+    .limit(1);
+
+  if (!videosMarker) {
+    await db.delete(tutorialVideos);
+    await db.insert(tutorialVideos).values([HOW_TO_APPLY_VIDEO]);
+    await db
+      .insert(siteSettings)
+      .values({
+        key: 'videos_seeded_v2',
+        announcementText: 'videos_seeded_v2',
+        announcementActive: false,
+        heroHeading: 'videos_seeded_v2',
+        heroSubheading: 'videos_seeded_v2',
+        heroImageUrl: HERO_BLUSH,
+        instagramUrl: 'https://www.instagram.com/tapdillil',
+        contactEmail: 'hello@tapdilli.in',
+        whatsappNumber: '919876543210',
+        shippingFeeInr: 49,
+        freeShippingThresholdInr: 399,
+      })
+      .onConflictDoNothing();
+  } else {
+    const [{ value: videoCount }] = await db
+      .select({ value: count() })
+      .from(tutorialVideos);
+    if (videoCount === 0) {
+      await db.insert(tutorialVideos).values([HOW_TO_APPLY_VIDEO]);
+    }
   }
 
   // Seed verified customer DM reviews once without altering products or deleted reviews later
@@ -302,6 +321,38 @@ async function runSeed(): Promise<void> {
         announcementActive: false,
         heroHeading: 'reviews_seeded_v1',
         heroSubheading: 'reviews_seeded_v1',
+        heroImageUrl: HERO_BLUSH,
+        instagramUrl: 'https://www.instagram.com/tapdillil',
+        contactEmail: 'hello@tapdilli.in',
+        whatsappNumber: '919876543210',
+        shippingFeeInr: 49,
+        freeShippingThresholdInr: 399,
+      })
+      .onConflictDoNothing();
+  }
+
+  const [noDuoMarker] = await db
+    .select({ id: siteSettings.id })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, 'names_noduo_v1'))
+    .limit(1);
+
+  if (!noDuoMarker) {
+    const allProds = await db.select().from(products);
+    for (const p of allProds) {
+      const cleaned = p.name.replace(/\s*\bDuo\b\s*/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+      if (cleaned && cleaned !== p.name) {
+        await db.update(products).set({ name: cleaned }).where(eq(products.id, p.id));
+      }
+    }
+    await db
+      .insert(siteSettings)
+      .values({
+        key: 'names_noduo_v1',
+        announcementText: 'names_noduo_v1',
+        announcementActive: false,
+        heroHeading: 'names_noduo_v1',
+        heroSubheading: 'names_noduo_v1',
         heroImageUrl: HERO_BLUSH,
         instagramUrl: 'https://www.instagram.com/tapdillil',
         contactEmail: 'hello@tapdilli.in',

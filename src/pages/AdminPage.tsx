@@ -409,7 +409,7 @@ export function AdminPage() {
             .replace(/[_-]+/g, ' ')
             .replace(/\s+/g, ' ')
             .replace(/\b\w/g, (c) => c.toUpperCase())
-            .trim() || 'Metro Skin Duo';
+            .trim() || 'Metro Skin';
         drafts.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           name: derivedName,
@@ -440,7 +440,7 @@ export function AdminPage() {
         const res = await authFetch('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify({
-            name: item.name.trim() || 'Metro Skin Duo',
+            name: item.name.trim() || 'Metro Skin',
             subtitle: 'Front + Back Matched Skin Pair',
             description:
               'Matched 2-skin set (1 Front + 1 Back) precision-cut from 0.18mm matte vinyl with bubble-free air-release adhesive.',
@@ -1752,7 +1752,7 @@ export function AdminPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#670626] mb-1">
-                    Shipping Fee (₹)
+                    Delhi Base Shipping Fee (₹) · NCR ₹69 · Other States ₹99
                   </label>
                   <input
                     type="number"

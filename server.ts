@@ -36,6 +36,8 @@ import {
   CUSTOM_SKIN_PRICE_INR,
   calculateCartTotals,
   computeProductSoldCounts,
+  getShippingFeeForZone,
+  inferShippingZone,
   isValidCustomUploadUrl,
   normalizeIndianPhone,
   sanitizeSafeUrl,
@@ -123,9 +125,6 @@ function generateOrderNumber(): string {
 }
 
 async function startServer() {
-  ensureSeedData().catch((err) => {
-    console.error('Initial catalog sync failed:', err);
-  });
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '8mb' }));
@@ -493,7 +492,16 @@ async function startServer() {
         .where(eq(siteSettings.key, 'main'))
         .limit(1);
 
-      const shippingFeeInr = settings?.shippingFeeInr ?? 49;
+      const shippingZone = inferShippingZone({
+        shippingZone: typeof body.shippingZone === 'string' ? body.shippingZone : null,
+        state: String(body.state || ''),
+        city: String(body.city || ''),
+        pinCode: String(body.pinCode || ''),
+      });
+      const shippingFeeInr = getShippingFeeForZone(
+        shippingZone,
+        settings?.shippingFeeInr ?? 49,
+      );
       const freeThresholdInr = settings?.freeShippingThresholdInr ?? 399;
 
       let discountRule = null;
@@ -834,6 +842,7 @@ async function startServer() {
   // Submit genuine customer review
   app.post('/api/reviews', async (req: Request, res: Response) => {
     try {
+      await ensureSeedData();
       const customerName = String(req.body?.customerName || '').trim().slice(0, 60);
       const city = String(req.body?.city || 'New Delhi').trim().slice(0, 40);
       const rating = Math.min(5, Math.max(1, Math.round(Number(req.body?.rating || 5))));

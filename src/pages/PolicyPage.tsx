@@ -24,7 +24,7 @@ export function PolicyPage() {
         },
         {
           heading: 'Shipping Rates',
-          body: `Standard Pan-India shipping is ${formatInr(shippingFee)}. Orders totaling ${formatInr(freeThreshold)} or more automatically qualify for free shipping.`,
+          body: `Delivery charges are based on region: Delhi is ${formatInr(shippingFee)}, Delhi NCR (Noida, Gurugram, Faridabad, Ghaziabad) is ${formatInr(69)}, and Other States across India are ${formatInr(99)}. Orders totaling ${formatInr(freeThreshold)} or more automatically qualify for free shipping.`,
         },
         {
           heading: 'Tracking Updates',

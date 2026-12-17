@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/store';
-import { MetroCardPreview } from '../components/MetroCardPreview';
 import { ProductCard } from '../components/ProductCard';
 import { SkinArtworkMedia } from '../components/SkinArtworkMedia';
 import { DualSkinStack } from '../components/DualSkinStack';
@@ -19,9 +18,7 @@ export function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeMedia, setActiveMedia] = useState<'photo' | 'preview'>('photo');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [previewSide, setPreviewSide] = useState<'front' | 'back'>('front');
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
@@ -39,7 +36,6 @@ export function ProductDetailPage() {
         setProduct(data.product);
         setRelated(data.related || []);
         setActiveImageIdx(0);
-        setActiveMedia('photo');
         setQuantity(1);
       })
       .catch((err) => {
@@ -152,136 +148,81 @@ export function ProductDetailPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-          {/* Left: Gallery & Interactive Front/Back Card Preview */}
+          {/* Left: Gallery (Pair + Individual Front/Back Views) */}
           <div className="lg:col-span-7 space-y-4">
             <div className="flex items-center justify-between border-b border-[#670626]/15 pb-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveMedia('photo')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                    activeMedia === 'photo'
-                      ? 'bg-[#670626] text-[#FFF5F7]'
-                      : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
-                  }`}
-                >
-                  {hasDualPair ? 'Both Skins (Front + Back)' : 'Studio Photos'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveMedia('preview')}
-                  className={`px-4 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                    activeMedia === 'preview'
-                      ? 'bg-[#670626] text-[#FFF5F7]'
-                      : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
-                  }`}
-                >
-                  Card Fit Preview
-                </button>
-              </div>
-              {activeMedia === 'preview' && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewSide('front')}
-                    className={`px-3 py-1 rounded-full text-xs cursor-pointer font-medium ${
-                      previewSide === 'front'
-                        ? 'bg-[#670626] text-[#FFBDC5]'
-                        : 'bg-[#FFF5F7] border border-[#670626]/25 text-[#670626]'
-                    }`}
-                  >
-                    Front Skin
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewSide('back')}
-                    className={`px-3 py-1 rounded-full text-xs cursor-pointer font-medium ${
-                      previewSide === 'back'
-                        ? 'bg-[#670626] text-[#FFBDC5]'
-                        : 'bg-[#FFF5F7] border border-[#670626]/25 text-[#670626]'
-                    }`}
-                  >
-                    Back Skin
-                  </button>
-                </div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
+                {hasDualPair ? 'Both Skins Included (Front + Back)' : 'Skin Artwork'}
+              </span>
+              {galleryViews.length > 1 && (
+                <span className="text-xs text-[#7A1F3C]">
+                  {currentView?.label}
+                </span>
               )}
             </div>
 
-            {activeMedia === 'photo' ? (
-              <div className="space-y-3">
-                <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-6">
-                  <div className="w-full max-w-[560px] mx-auto aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden flex items-center justify-center">
-                    {currentView?.isPair ? (
-                      <DualSkinStack
-                        frontSrc={frontImage}
-                        backSrc={backImage}
-                        alt={product.name}
-                        title={product.name}
-                        subtitle={product.subtitle}
-                        accentColor={product.cardAccentColor}
-                        hoverFan={false}
-                      />
-                    ) : (
-                      <SkinArtworkMedia
-                        src={currentView?.src || frontImage}
-                        alt={`${product.name} ${currentView?.label || ''}`}
-                        title={product.name}
-                        subtitle={product.subtitle}
-                        accentColor={product.cardAccentColor}
-                        halfChip={false}
-                      />
-                    )}
-                  </div>
+            <div className="space-y-3">
+              <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-6">
+                <div className="w-full max-w-[560px] mx-auto aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden flex items-center justify-center">
+                  {currentView?.isPair ? (
+                    <DualSkinStack
+                      frontSrc={frontImage}
+                      backSrc={backImage}
+                      alt={product.name}
+                      title={product.name}
+                      subtitle={product.subtitle}
+                      accentColor={product.cardAccentColor}
+                      hoverFan={false}
+                    />
+                  ) : (
+                    <SkinArtworkMedia
+                      src={currentView?.src || frontImage}
+                      alt={`${product.name} ${currentView?.label || ''}`}
+                      title={product.name}
+                      subtitle={product.subtitle}
+                      accentColor={product.cardAccentColor}
+                      halfChip={false}
+                    />
+                  )}
                 </div>
-                {galleryViews.length > 1 && (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                    {galleryViews.map((view, idx) => (
-                      <button
-                        key={view.key}
-                        type="button"
-                        onClick={() => setActiveImageIdx(idx)}
-                        className={`flex flex-col gap-1 text-left rounded-xl overflow-hidden border cursor-pointer bg-[#FFF5F7] p-1 ${
-                          activeImageIdx === idx
-                            ? 'border-[#670626] ring-1 ring-[#670626]'
-                            : 'border-[#670626]/20 opacity-80 hover:opacity-100'
-                        }`}
-                      >
-                        <div className="w-full aspect-[4/3] rounded-lg overflow-hidden">
-                          {view.isPair ? (
-                            <DualSkinStack
-                              frontSrc={frontImage}
-                              backSrc={backImage}
-                              alt={`${product.name} pair`}
-                              hoverFan={false}
-                            />
-                          ) : (
-                            <SkinArtworkMedia
-                              src={view.src}
-                              alt={`${product.name} ${view.label}`}
-                              compact
-                            />
-                          )}
-                        </div>
-                        <span className="px-1 text-[11px] font-medium text-[#670626] truncate">
-                          {view.label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
-            ) : (
-              <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 sm:p-10">
-                <MetroCardPreview
-                  name={product.name}
-                  accentColor={product.cardAccentColor}
-                  imageUrl={frontImage}
-                  backImageUrl={backImage}
-                  side={previewSide}
-                  halfChip={false}
-                />
-              </div>
-            )}
+              {galleryViews.length > 1 && (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                  {galleryViews.map((view, idx) => (
+                    <button
+                      key={view.key}
+                      type="button"
+                      onClick={() => setActiveImageIdx(idx)}
+                      className={`flex flex-col gap-1 text-left rounded-xl overflow-hidden border cursor-pointer bg-[#FFF5F7] p-1 ${
+                        activeImageIdx === idx
+                          ? 'border-[#670626] ring-1 ring-[#670626]'
+                          : 'border-[#670626]/20 opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="w-full aspect-[4/3] rounded-lg overflow-hidden">
+                        {view.isPair ? (
+                          <DualSkinStack
+                            frontSrc={frontImage}
+                            backSrc={backImage}
+                            alt={`${product.name} pair`}
+                            hoverFan={false}
+                          />
+                        ) : (
+                          <SkinArtworkMedia
+                            src={view.src}
+                            alt={`${product.name} ${view.label}`}
+                            compact
+                          />
+                        )}
+                      </div>
+                      <span className="px-1 text-[11px] font-medium text-[#670626] truncate">
+                        {view.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right: Contiguous Purchase Module */}

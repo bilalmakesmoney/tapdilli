@@ -95,49 +95,80 @@ export function HowToApplyPage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {tutorialVideos.map((vid) => {
-            const embedUrl = toYouTubeEmbedUrl(vid.videoUrl);
-            return (
-              <article
-                key={vid.id}
-                className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden flex flex-col"
-              >
-                <div className="aspect-video bg-[#1D060D] relative">
-                  {embedUrl ? (
-                    <iframe
-                      src={embedUrl}
-                      title={vid.title}
-                      loading="lazy"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      className="w-full h-full border-0"
-                    />
-                  ) : (
-                    <video
-                      src={vid.videoUrl}
-                      controls
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  )}
-                </div>
-                <div className="p-5 flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="font-display text-base font-semibold text-[#670626]">
-                      {vid.title}
-                    </h3>
-                    <p className="text-sm text-[#4E0A20] mt-1">{vid.description}</p>
+        {tutorialVideos.length === 1 && !toYouTubeEmbedUrl(tutorialVideos[0].videoUrl) ? (
+          <article className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-center">
+            <div className="lg:col-span-5 bg-[#1D060D] flex items-center justify-center p-4 sm:p-6">
+              <video
+                src={tutorialVideos[0].videoUrl}
+                controls
+                playsInline
+                preload="metadata"
+                className="w-full max-w-[300px] aspect-[9/16] max-h-[520px] object-contain rounded-xl bg-black"
+              />
+            </div>
+            <div className="lg:col-span-7 p-6 sm:p-10 space-y-4">
+              <div className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-semibold text-[#7A1F3C] bg-[#FFDDE2]/60 px-3 py-1 rounded-full">
+                <Play className="w-3 h-3" aria-hidden="true" />
+                <span>{tutorialVideos[0].durationLabel} Walkthrough</span>
+              </div>
+              <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#670626]">
+                {tutorialVideos[0].title}
+              </h3>
+              <p className="text-sm sm:text-base text-[#4E0A20] leading-relaxed max-w-xl">
+                {tutorialVideos[0].description}
+              </p>
+            </div>
+          </article>
+        ) : (
+          <div
+            className={`grid grid-cols-1 gap-6 ${
+              tutorialVideos.length > 1 ? 'md:grid-cols-2' : 'max-w-2xl'
+            }`}
+          >
+            {tutorialVideos.map((vid) => {
+              const embedUrl = toYouTubeEmbedUrl(vid.videoUrl);
+              return (
+                <article
+                  key={vid.id}
+                  className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden flex flex-col"
+                >
+                  <div className="aspect-video bg-[#1D060D] relative">
+                    {embedUrl ? (
+                      <iframe
+                        src={embedUrl}
+                        title={vid.title}
+                        loading="lazy"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="w-full h-full border-0"
+                      />
+                    ) : (
+                      <video
+                        src={vid.videoUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full h-full object-contain bg-black"
+                      />
+                    )}
                   </div>
-                  <span className="inline-flex items-center gap-1 font-mono-tabular text-xs text-[#7A1F3C] shrink-0">
-                    <Play className="w-3 h-3" aria-hidden="true" />
-                    {vid.durationLabel}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                  <div className="p-5 flex items-start justify-between gap-4">
+                    <div>
+                      <h3 className="font-display text-base font-semibold text-[#670626]">
+                        {vid.title}
+                      </h3>
+                      <p className="text-sm text-[#4E0A20] mt-1">{vid.description}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono-tabular text-xs text-[#7A1F3C] shrink-0">
+                      <Play className="w-3 h-3" aria-hidden="true" />
+                      {vid.durationLabel}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 4-Step Breakdown */}

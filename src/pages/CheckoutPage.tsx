@@ -2,7 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Lock, QrCode, Smartphone, CreditCard } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatInr, getCartItemKey, validateIndianCheckoutForm } from '../utils/commerce';
+import {
+  calculateCartTotals,
+  formatInr,
+  getCartItemKey,
+  getShippingFeeForZone,
+  getShippingZoneLabel,
+  inferShippingZone,
+  SHIPPING_ZONE_OPTIONS,
+  type ShippingZone,
+  validateIndianCheckoutForm,
+} from '../utils/commerce';
 
 declare global {
   interface Window {
@@ -82,7 +92,7 @@ export function CheckoutPage() {
   const navigate = useNavigate();
   const {
     cart,
-    totals,
+    settings,
     appliedDiscount,
     setAppliedDiscount,
     clearCart,
@@ -97,7 +107,19 @@ export function CheckoutPage() {
   const [city, setCity] = useState('');
   const [state, setState] = useState('Delhi');
   const [pinCode, setPinCode] = useState('');
+  const [shippingZone, setShippingZone] = useState<ShippingZone>('delhi');
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'UPI QR' | 'Card / NetBanking'>('UPI');
+
+  const zoneShippingFeeInr = getShippingFeeForZone(
+    shippingZone,
+    settings?.shippingFeeInr ?? 49,
+  );
+  const checkoutTotals = calculateCartTotals(
+    cart.map((item) => ({ priceInr: item.priceInr, quantity: item.quantity })),
+    zoneShippingFeeInr,
+    settings?.freeShippingThresholdInr ?? 399,
+    appliedDiscount,
+  );
 
   const [promoCode, setPromoCode] = useState('');
   const [promoError, setPromoError] = useState<string | null>(null);
@@ -140,7 +162,7 @@ export function CheckoutPage() {
       const res = await fetch('/api/discounts/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, subtotalInr: totals.subtotalInr }),
+        body: JSON.stringify({ code, subtotalInr: checkoutTotals.subtotalInr }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -187,6 +209,7 @@ export function CheckoutPage() {
           city,
           state,
           pinCode,
+          shippingZone,
           paymentMethod,
           discountCode: appliedDiscount?.code || null,
           items: cart.map((item) => ({
@@ -458,7 +481,18 @@ export function CheckoutPage() {
                     type="text"
                     required
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    onChange={(e) => {
+                      const nextCity = e.target.value;
+                      setCity(nextCity);
+                      setShippingZone(
+                        inferShippingZone({
+                          shippingZone,
+                          state,
+                          city: nextCity,
+                          pinCode,
+                        }),
+                      );
+                    }}
                     placeholder="New Delhi"
                     className="w-full bg-white border border-[#670626]/25 rounded-lg px-3.5 py-2.5 text-sm text-[#670626] focus:outline-none focus:border-[#670626]"
                   />
@@ -474,7 +508,17 @@ export function CheckoutPage() {
                   <select
                     id="chk-state"
                     value={state}
-                    onChange={(e) => setState(e.target.value)}
+                    onChange={(e) => {
+                      const nextState = e.target.value;
+                      setState(nextState);
+                      setShippingZone(
+                        inferShippingZone({
+                          state: nextState,
+                          city,
+                          pinCode,
+                        }),
+                      );
+                    }}
                     className="w-full bg-white border border-[#670626]/25 rounded-lg px-3.5 py-2.5 text-sm text-[#670626] focus:outline-none focus:border-[#670626]"
                   >
                     {INDIAN_STATES.map((st) => (
@@ -498,13 +542,80 @@ export function CheckoutPage() {
                     required
                     maxLength={6}
                     value={pinCode}
-                    onChange={(e) => setPinCode(e.target.value)}
+                    onChange={(e) => {
+                      const nextPin = e.target.value;
+                      setPinCode(nextPin);
+                      setShippingZone(
+                        inferShippingZone({
+                          shippingZone,
+                          state,
+                          city,
+                          pinCode: nextPin,
+                        }),
+                      );
+                    }}
                     placeholder="110001"
                     className="w-full bg-white border border-[#670626]/25 rounded-lg px-3.5 py-2.5 text-sm font-mono-tabular text-[#670626] focus:outline-none focus:border-[#670626]"
                   />
                   {fieldErrors.pinCode && (
                     <p className="text-xs text-red-800 mt-1">{fieldErrors.pinCode}</p>
                   )}
+                </div>
+
+                {/* Delivery Region / Shipping Fee Tier */}
+                <div className="sm:col-span-2 pt-2 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
+                      Delivery Region & Shipping Fee
+                    </p>
+                    <span className="text-[11px] text-[#7A1F3C]">
+                      Free above {formatInr(settings?.freeShippingThresholdInr ?? 399)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {SHIPPING_ZONE_OPTIONS.map((zoneOpt) => {
+                      const active = shippingZone === zoneOpt.id;
+                      const fee = getShippingFeeForZone(
+                        zoneOpt.id,
+                        settings?.shippingFeeInr ?? 49,
+                      );
+                      return (
+                        <button
+                          key={zoneOpt.id}
+                          type="button"
+                          onClick={() => {
+                            setShippingZone(zoneOpt.id);
+                            if (zoneOpt.id === 'delhi') {
+                              setState('Delhi');
+                            } else if (zoneOpt.id === 'delhi_ncr' && state === 'Delhi') {
+                              setState('Uttar Pradesh');
+                            } else if (zoneOpt.id === 'other_states' && state === 'Delhi') {
+                              setState('Maharashtra');
+                            }
+                          }}
+                          className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#670626] bg-[#670626] text-[#FFF5F7]'
+                              : 'border-[#670626]/25 bg-white text-[#670626] hover:border-[#670626]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold">{zoneOpt.label}</span>
+                            <span className="font-mono-tabular text-xs font-bold">
+                              {formatInr(fee)}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-[11px] mt-1 leading-snug ${
+                              active ? 'text-[#FFDDE2]' : 'text-[#7A1F3C]'
+                            }`}
+                          >
+                            {zoneOpt.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -549,7 +660,7 @@ export function CheckoutPage() {
               >
                 {submitting
                   ? 'Preparing Payment...'
-                  : `Pay ${formatInr(totals.totalInr)} via ${paymentMethod}`}
+                  : `Pay ${formatInr(checkoutTotals.totalInr)} via ${paymentMethod}`}
               </button>
             </form>
           )}
@@ -626,23 +737,23 @@ export function CheckoutPage() {
           <div className="space-y-2 text-sm border-t border-[#670626]/15 pt-4">
             <div className="flex justify-between text-[#4E0A20]">
               <span>Subtotal</span>
-              <span className="font-mono-tabular">{formatInr(totals.subtotalInr)}</span>
+              <span className="font-mono-tabular">{formatInr(checkoutTotals.subtotalInr)}</span>
             </div>
-            {totals.discountInr > 0 && (
+            {checkoutTotals.discountInr > 0 && (
               <div className="flex justify-between text-emerald-900">
-                <span>Discount ({totals.discountAppliedCode})</span>
-                <span className="font-mono-tabular">-{formatInr(totals.discountInr)}</span>
+                <span>Discount ({checkoutTotals.discountAppliedCode})</span>
+                <span className="font-mono-tabular">-{formatInr(checkoutTotals.discountInr)}</span>
               </div>
             )}
             <div className="flex justify-between text-[#4E0A20]">
-              <span>Shipping</span>
+              <span>Shipping ({getShippingZoneLabel(shippingZone)})</span>
               <span className="font-mono-tabular">
-                {totals.shippingInr === 0 ? 'Free' : formatInr(totals.shippingInr)}
+                {checkoutTotals.shippingInr === 0 ? 'Free' : formatInr(checkoutTotals.shippingInr)}
               </span>
             </div>
             <div className="flex justify-between font-bold text-[#670626] pt-3 border-t border-[#670626]/15 text-base">
               <span>Total Payable</span>
-              <span className="font-mono-tabular">{formatInr(totals.totalInr)}</span>
+              <span className="font-mono-tabular">{formatInr(checkoutTotals.totalInr)}</span>
             </div>
           </div>
         </aside>

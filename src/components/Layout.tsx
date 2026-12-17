@@ -587,12 +587,19 @@ export function Layout({ children }: { children: ReactNode }) {
                   )}
                   <div className="flex justify-between text-[#4E0A20]">
                     <span>Shipping</span>
-                    <span className="font-mono-tabular">
-                      {totals.shippingInr === 0 ? 'Free' : formatInr(totals.shippingInr)}
+                    <span className="font-mono-tabular text-xs">
+                      {totals.shippingInr === 0
+                        ? 'Free'
+                        : `From ${formatInr(settings?.shippingFeeInr ?? 49)} (by region)`}
                     </span>
                   </div>
+                  {totals.shippingInr > 0 && (
+                    <p className="text-[11px] text-[#7A1F3C]">
+                      Delhi ₹{settings?.shippingFeeInr ?? 49} · Delhi NCR ₹69 · Other States ₹99
+                    </p>
+                  )}
                   <div className="flex justify-between font-semibold text-[#670626] pt-2 border-t border-[#670626]/15">
-                    <span>Total</span>
+                    <span>{totals.shippingInr === 0 ? 'Total' : 'Estimated Total'}</span>
                     <span className="font-mono-tabular text-base">
                       {formatInr(totals.totalInr)}
                     </span>

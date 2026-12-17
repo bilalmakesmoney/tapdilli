@@ -9,6 +9,8 @@ import {
   getLatestSkinPerCategory,
   getMostSoldShowcaseProducts,
   getOrderTimelineSteps,
+  getShippingFeeForZone,
+  inferShippingZone,
   isDefaultAiAssetUrl,
   isRawSkinArtworkUrl,
   isValidCustomUploadUrl,
@@ -390,6 +392,49 @@ test('createMemoryDb persists products and deletions across reloads', async () =
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('tiered shipping calculates Delhi ₹49, Delhi NCR ₹69, and Other States ₹99 accurately', () => {
+  const delhiZone = inferShippingZone({
+    state: 'Delhi',
+    city: 'New Delhi',
+    pinCode: '110016',
+  });
+  assert.equal(delhiZone, 'delhi');
+  assert.equal(getShippingFeeForZone(delhiZone, 49), 49);
+
+  const ncrZoneNoida = inferShippingZone({
+    state: 'Uttar Pradesh',
+    city: 'Noida',
+    pinCode: '201301',
+  });
+  assert.equal(ncrZoneNoida, 'delhi_ncr');
+  assert.equal(getShippingFeeForZone(ncrZoneNoida, 49), 69);
+
+  const ncrZoneGurugram = inferShippingZone({
+    state: 'Haryana',
+    city: 'Gurugram',
+    pinCode: '122001',
+  });
+  assert.equal(ncrZoneGurugram, 'delhi_ncr');
+  assert.equal(getShippingFeeForZone(ncrZoneGurugram, 49), 69);
+
+  const otherZoneMumbai = inferShippingZone({
+    state: 'Maharashtra',
+    city: 'Mumbai',
+    pinCode: '400001',
+  });
+  assert.equal(otherZoneMumbai, 'other_states');
+  assert.equal(getShippingFeeForZone(otherZoneMumbai, 49), 99);
+
+  const otherTotals = calculateCartTotals(
+    [{ priceInr: 99, quantity: 1 }],
+    getShippingFeeForZone(otherZoneMumbai, 49),
+    399,
+    null,
+  );
+  assert.equal(otherTotals.shippingInr, 99);
+  assert.equal(otherTotals.totalInr, 198);
 });
 
 
