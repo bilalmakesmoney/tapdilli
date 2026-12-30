@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
+import Razorpay from 'razorpay';
 import { and, desc, eq, gte, ilike, ne, or, sql } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
 import {
@@ -44,6 +45,7 @@ import {
   validateIndianCheckoutForm,
 } from './src/utils/commerce.ts';
 import { validateUploadedImageDataUrl } from './src/utils/upload.ts';
+import { isValidUpiId } from './src/utils/upi.ts';
 
 const PORT = Number(process.env['PORT'] || 3000);
 const CHECKOUT_SIGNING_KEY =
@@ -51,14 +53,98 @@ const CHECKOUT_SIGNING_KEY =
 
 const UPLOAD_DIR = path.resolve(process.cwd(), 'public', 'uploads');
 
+type RazorpayMode = 'live' | 'test' | 'unconfigured';
+
 function getRazorpayConfig() {
   const keyId = process.env['RAZORPAY_KEY_ID']?.trim() || '';
   const keySecret = process.env['RAZORPAY_KEY_SECRET']?.trim() || '';
+  const webhookSecret = process.env['RAZORPAY_WEBHOOK_SECRET']?.trim() || '';
+  const configured = Boolean(keyId && keySecret);
+  const mode: RazorpayMode = !configured
+    ? 'unconfigured'
+    : keyId.startsWith('rzp_test_')
+      ? 'test'
+      : 'live';
   return {
-    configured: Boolean(keyId && keySecret),
+    configured,
+    mode,
     keyId,
     keySecret,
+    webhookSecret,
+    webhookConfigured: Boolean(webhookSecret),
   };
+}
+
+function createRazorpayClient(config: ReturnType<typeof getRazorpayConfig>) {
+  return new Razorpay({
+    key_id: config.keyId,
+    key_secret: config.keySecret,
+  });
+}
+
+async function settleOrderAsPaid(params: {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  expectedAmountPaise?: number;
+}): Promise<{ order: typeof orders.$inferSelect; alreadyPaid: boolean } | null> {
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.razorpayOrderId, params.razorpayOrderId))
+      .limit(1);
+
+    if (!existing) {
+      return null;
+    }
+
+    if (
+      params.expectedAmountPaise !== undefined &&
+      Math.round(existing.totalInr * 100) !== params.expectedAmountPaise
+    ) {
+      throw new Error('Payment amount mismatch.');
+    }
+
+    const [claimed] = await tx
+      .update(orders)
+      .set({
+        paymentStatus: 'paid',
+        orderStatus: 'confirmed',
+        razorpayPaymentId: params.razorpayPaymentId,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(orders.id, existing.id),
+          ne(orders.paymentStatus, 'paid'),
+        ),
+      )
+      .returning();
+
+    if (!claimed) {
+      const [current] = await tx
+        .select()
+        .from(orders)
+        .where(eq(orders.id, existing.id))
+        .limit(1);
+      return current ? { order: current, alreadyPaid: true } : null;
+    }
+
+    for (const item of claimed.items) {
+      if (item.isCustom || item.productId === 0) {
+        continue;
+      }
+      await tx
+        .update(products)
+        .set({
+          inventory: sql`GREATEST(${products.inventory} - ${item.quantity}, 0)`,
+          popularityScore: sql`${products.popularityScore} + ${item.quantity}`,
+        })
+        .where(eq(products.id, item.productId));
+    }
+
+    return { order: claimed, alreadyPaid: false };
+  });
 }
 
 interface PendingCheckoutPayload {
@@ -127,7 +213,14 @@ function generateOrderNumber(): string {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '8mb' }));
+  app.use(
+    express.json({
+      limit: '8mb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
 
   // Serve uploaded assets safely with strong browser caching
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -229,7 +322,7 @@ async function startServer() {
           db
             .select({ orderStatus: orders.orderStatus, items: orders.items })
             .from(orders)
-            .where(ne(orders.orderStatus, 'cancelled')),
+            .where(and(ne(orders.orderStatus, 'cancelled'), eq(orders.paymentStatus, 'paid'))),
         ]);
 
         const soldCounts = computeProductSoldCounts(orderRows);
@@ -243,6 +336,7 @@ async function startServer() {
           reviews: reviewRows,
           tutorialVideos: videoRows,
           razorpayConfigured: rzp.configured,
+          razorpayMode: rzp.mode,
         });
       }
 
@@ -540,32 +634,69 @@ async function startServer() {
       const rzp = getRazorpayConfig();
 
       if (rzp.configured) {
-        const authBasic = Buffer.from(`${rzp.keyId}:${rzp.keySecret}`).toString('base64');
-        const rzpResponse = await fetch('https://api.razorpay.com/v1/orders', {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${authBasic}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: totals.totalInr * 100,
-            currency: 'INR',
-            receipt: orderNumber,
-            notes: {
-              customerName: String(body.customerName).trim().slice(0, 80),
-              customerPhone: validation.normalizedPhone,
-            },
-          }),
-        });
-
-        if (!rzpResponse.ok) {
-          const errText = await rzpResponse.text();
-          console.error('Razorpay order creation failed:', errText);
-          res.status(502).json({ error: 'Unable to initiate Razorpay payment order.' });
+        const amountPaise = Math.round(totals.totalInr * 100);
+        if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+          res.status(400).json({ error: 'Minimum order amount is ₹1.00 (100 paise).' });
           return;
         }
 
-        const rzpOrder = (await rzpResponse.json()) as { id: string; amount: number };
+        const rzpClient = createRazorpayClient(rzp);
+
+        let rzpOrder: { id: string; amount: number; currency: string };
+        try {
+          const created = await rzpClient.orders.create({
+            amount: amountPaise,
+            currency: 'INR',
+            receipt: orderNumber,
+            notes: {
+              orderNumber,
+              customerName: String(body.customerName).trim().slice(0, 80),
+              customerPhone: validation.normalizedPhone,
+            },
+          });
+          rzpOrder = {
+            id: String(created.id),
+            amount: Number(created.amount),
+            currency: String(created.currency || 'INR'),
+          };
+        } catch (rzpErr: unknown) {
+          const errObj = rzpErr as { statusCode?: number; error?: { description?: string } };
+          console.error('Razorpay order creation failed:', errObj?.error?.description || rzpErr);
+          if (errObj?.statusCode === 401) {
+            res.status(401).json({ error: 'Razorpay authentication failed. Check your API keys.' });
+            return;
+          }
+          res.status(500).json({ error: 'Unable to initiate Razorpay payment order.' });
+          return;
+        }
+
+        const dbPaymentMode = rzp.mode === 'live' ? 'razorpay_live' : 'razorpay_test';
+
+        // Persist pending order BEFORE opening Razorpay modal so webhooks can settle
+        // paid orders even if the customer closes their browser after paying via UPI app.
+        await db.insert(orders).values({
+          orderNumber,
+          customerName: String(body.customerName).trim(),
+          customerPhone: validation.normalizedPhone,
+          customerEmail: String(body.customerEmail || '').trim() || null,
+          shippingAddress: String(body.shippingAddress).trim(),
+          city: String(body.city).trim(),
+          state: String(body.state).trim(),
+          pinCode: String(body.pinCode).trim(),
+          items: verifiedItems,
+          subtotalInr: totals.subtotalInr,
+          shippingInr: totals.shippingInr,
+          discountCode: totals.discountAppliedCode,
+          discountInr: totals.discountInr,
+          totalInr: totals.totalInr,
+          paymentMethod,
+          paymentMode: dbPaymentMode,
+          paymentStatus: 'pending_verification',
+          razorpayOrderId: rzpOrder.id,
+          razorpayPaymentId: null,
+          orderStatus: 'pending',
+        });
+
         const payload: PendingCheckoutPayload = {
           orderNumber,
           customerName: String(body.customerName).trim(),
@@ -584,15 +715,18 @@ async function startServer() {
           paymentMethod,
           paymentMode: 'razorpay_live',
           razorpayOrderId: rzpOrder.id,
-          exp: Date.now() + 15 * 60 * 1000,
+          exp: Date.now() + 60 * 60 * 1000,
         };
 
         res.json({
           mode: 'razorpay_live',
+          gatewayMode: rzp.mode,
           keyId: rzp.keyId,
+          order_id: rzpOrder.id,
           razorpayOrderId: rzpOrder.id,
+          amount: rzpOrder.amount,
           amountPaise: rzpOrder.amount,
-          currency: 'INR',
+          currency: rzpOrder.currency,
           orderNumber,
           totals,
           checkoutToken: signCheckoutPayload(payload),
@@ -620,17 +754,14 @@ async function startServer() {
         paymentMethod,
         paymentMode: 'razorpay_test',
         razorpayOrderId: testOrderId,
-        exp: Date.now() + 15 * 60 * 1000,
+        exp: Date.now() + 30 * 60 * 1000,
       };
-
-      const upiUri = `upi://pay?pa=tapdilli@razorpay&pn=TAPDILLI&tr=${encodeURIComponent(orderNumber)}&am=${totals.totalInr}&cu=INR`;
 
       res.json({
         mode: 'razorpay_test',
         razorpayOrderId: testOrderId,
         orderNumber,
         totals,
-        upiUri,
         checkoutToken: signCheckoutPayload(payload),
       });
     } catch (error) {
@@ -639,64 +770,233 @@ async function startServer() {
     }
   });
 
-  // Verify Payment & Persist Confirmed Order Only After Verification
+  // Verify Payment (instant signature OR server-to-server order status polling) & settle order atomically
   app.post('/api/checkout/verify-payment', async (req: Request, res: Response) => {
     try {
       const checkoutToken = String(req.body?.checkoutToken || '');
-      const payload = verifyCheckoutToken(checkoutToken);
+      const payload = checkoutToken ? verifyCheckoutToken(checkoutToken) : null;
+      const razorpayOrderIdInput = String(req.body?.razorpay_order_id || '').trim();
+      const razorpayPaymentIdInput = String(req.body?.razorpay_payment_id || '').trim();
+      const razorpaySignatureInput = String(req.body?.razorpay_signature || '').trim();
+
+      const hasAnyVerifyField = Boolean(
+        razorpayOrderIdInput || razorpayPaymentIdInput || razorpaySignatureInput,
+      );
+      if (
+        hasAnyVerifyField &&
+        !(razorpayOrderIdInput && razorpayPaymentIdInput && razorpaySignatureInput)
+      ) {
+        res.status(400).json({ error: 'Missing required Razorpay verification fields.' });
+        return;
+      }
+
+      const rzp = getRazorpayConfig();
+
+      // Lookup durable pending order in DB (survives server restarts mid-payment)
+      const lookupOrderId = payload?.razorpayOrderId || razorpayOrderIdInput;
+      if (rzp.configured && lookupOrderId && (!payload || payload.paymentMode === 'razorpay_live')) {
+        if (!payload && !(razorpayOrderIdInput && razorpayPaymentIdInput && razorpaySignatureInput)) {
+          res.status(400).json({ error: 'Checkout session expired or invalid.' });
+          return;
+        }
+        if (payload?.razorpayOrderId && razorpayOrderIdInput && razorpayOrderIdInput !== payload.razorpayOrderId) {
+          res.status(400).json({ error: 'Razorpay order reference mismatch.' });
+          return;
+        }
+
+        // Verify Razorpay signature BEFORE reading or returning any order record
+        const hasSignatureTriplet = Boolean(
+          razorpayOrderIdInput && razorpayPaymentIdInput && razorpaySignatureInput,
+        );
+        if (hasSignatureTriplet) {
+          const expectedSig = crypto
+            .createHmac('sha256', rzp.keySecret)
+            .update(`${razorpayOrderIdInput}|${razorpayPaymentIdInput}`)
+            .digest('hex');
+          const sigBuf = Buffer.from(razorpaySignatureInput);
+          const expBuf = Buffer.from(expectedSig);
+          if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+            res.status(400).json({ error: 'Payment signature verification failed.' });
+            return;
+          }
+        }
+
+        const [dbOrder] = await db
+          .select()
+          .from(orders)
+          .where(eq(orders.razorpayOrderId, lookupOrderId))
+          .limit(1);
+
+        if (!dbOrder) {
+          res.status(404).json({ error: 'Checkout order was not found or expired.' });
+          return;
+        }
+
+        // Safe to return idempotently now that caller proved ownership (token or valid signature)
+        if (dbOrder.paymentStatus === 'paid') {
+          res.json({ order: dbOrder, alreadyPaid: true });
+          return;
+        }
+
+        const expectedPaise = Math.round(dbOrder.totalInr * 100);
+        const rzpClient = createRazorpayClient(rzp);
+        let verifiedPaymentId = '';
+
+        if (hasSignatureTriplet) {
+          if (razorpayOrderIdInput !== dbOrder.razorpayOrderId) {
+            res.status(400).json({ error: 'Razorpay order reference mismatch.' });
+            return;
+          }
+
+          // Server-to-server confirm payment entity status, amount, currency, and order link
+          let paymentEntity: {
+            id: string;
+            order_id?: string | null;
+            status: string;
+            amount: number;
+            currency: string;
+          };
+          try {
+            const fetched = await rzpClient.payments.fetch(razorpayPaymentIdInput);
+            paymentEntity = {
+              id: String(fetched.id),
+              order_id: fetched.order_id ? String(fetched.order_id) : null,
+              status: String(fetched.status),
+              amount: Number(fetched.amount),
+              currency: String(fetched.currency || '').toUpperCase(),
+            };
+          } catch (fetchErr: unknown) {
+            const errObj = fetchErr as { statusCode?: number };
+            if (errObj?.statusCode === 401) {
+              res.status(401).json({ error: 'Razorpay authentication failed.' });
+              return;
+            }
+            res.status(500).json({ error: 'Unable to verify payment status with Razorpay.' });
+            return;
+          }
+
+          if (
+            paymentEntity.order_id !== dbOrder.razorpayOrderId ||
+            paymentEntity.currency !== 'INR' ||
+            paymentEntity.amount !== expectedPaise
+          ) {
+            res.status(400).json({ error: 'Verified payment details do not match this order.' });
+            return;
+          }
+
+          if (paymentEntity.status === 'authorized') {
+            try {
+              const captured = await rzpClient.payments.capture(
+                paymentEntity.id,
+                expectedPaise,
+                'INR',
+              );
+              paymentEntity.status = String(captured.status);
+            } catch (capErr) {
+              console.error('Razorpay auto-capture failed:', capErr);
+              res.status(500).json({ error: 'Payment authorized but capture failed. Please retry shortly.' });
+              return;
+            }
+          }
+
+          if (paymentEntity.status !== 'captured') {
+            res.status(202).json({
+              status: 'pending',
+              message: 'Payment is still being processed by Razorpay.',
+            });
+            return;
+          }
+
+          verifiedPaymentId = paymentEntity.id;
+        } else {
+          // Automatic server-to-server polling fallback (e.g. after mobile UPI app switch)
+          let statusItems: Array<{
+            id: string;
+            status: string;
+            amount: number;
+            currency: string;
+          }> = [];
+          try {
+            const statusData = await rzpClient.orders.fetchPayments(lookupOrderId);
+            statusItems = (statusData.items || []).map((item) => ({
+              id: String(item.id),
+              status: String(item.status),
+              amount: Number(item.amount),
+              currency: String(item.currency || '').toUpperCase(),
+            }));
+          } catch (pollErr: unknown) {
+            const errObj = pollErr as { statusCode?: number };
+            if (errObj?.statusCode === 401) {
+              res.status(401).json({ error: 'Razorpay authentication failed.' });
+              return;
+            }
+            res.status(500).json({ error: 'Unable to check payment status with Razorpay.' });
+            return;
+          }
+
+          const paid = statusItems.find(
+            (p) =>
+              p.currency === 'INR' &&
+              p.amount === expectedPaise &&
+              (p.status === 'captured' || p.status === 'authorized'),
+          );
+          if (!paid) {
+            res.status(202).json({ status: 'pending', message: 'Waiting for payment confirmation.' });
+            return;
+          }
+
+          if (paid.status === 'authorized') {
+            try {
+              await rzpClient.payments.capture(paid.id, expectedPaise, 'INR');
+            } catch (capErr) {
+              console.error('Razorpay auto-capture during poll failed:', capErr);
+              res.status(202).json({ status: 'pending', message: 'Capturing payment with Razorpay.' });
+              return;
+            }
+          }
+
+          verifiedPaymentId = paid.id;
+        }
+
+        const settled = await settleOrderAsPaid({
+          razorpayOrderId: lookupOrderId,
+          razorpayPaymentId: verifiedPaymentId,
+          expectedAmountPaise: expectedPaise,
+        });
+        if (!settled) {
+          res.status(404).json({ error: 'Order record not found.' });
+          return;
+        }
+
+        invalidateStorefrontCache();
+        res.status(settled.alreadyPaid ? 200 : 201).json({
+          order: settled.order,
+          alreadyPaid: settled.alreadyPaid,
+        });
+        return;
+      }
+
       if (!payload) {
         res.status(400).json({ error: 'Checkout session expired or invalid.' });
         return;
       }
 
-      const rzp = getRazorpayConfig();
-      let verifiedPaymentId = '';
-
       if (payload.paymentMode === 'razorpay_live') {
-        if (!rzp.configured) {
-          res.status(500).json({ error: 'Payment gateway configuration unavailable.' });
-          return;
-        }
-        const razorpayOrderId = String(req.body?.razorpay_order_id || '');
-        const razorpayPaymentId = String(req.body?.razorpay_payment_id || '');
-        const razorpaySignature = String(req.body?.razorpay_signature || '');
-
-        if (
-          !razorpayOrderId ||
-          !razorpayPaymentId ||
-          !razorpaySignature ||
-          razorpayOrderId !== payload.razorpayOrderId
-        ) {
-          res.status(400).json({ error: 'Incomplete Razorpay verification payload.' });
-          return;
-        }
-
-        const expectedSig = crypto
-          .createHmac('sha256', rzp.keySecret)
-          .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-          .digest('hex');
-
-        const sigBuf = Buffer.from(razorpaySignature);
-        const expBuf = Buffer.from(expectedSig);
-        if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-          res.status(400).json({ error: 'Payment signature verification failed.' });
-          return;
-        }
-        verifiedPaymentId = razorpayPaymentId;
-      } else {
-        // Test / Sandbox mode verification
-        if (rzp.configured) {
-          res.status(400).json({ error: 'Live Razorpay verification is required.' });
-          return;
-        }
-        if (req.body?.testConfirmed !== true) {
-          res.status(400).json({ error: 'Payment confirmation was not completed.' });
-          return;
-        }
-        verifiedPaymentId = `pay_test_${crypto.randomBytes(6).toString('hex')}`;
+        res.status(500).json({ error: 'Razorpay gateway configuration unavailable.' });
+        return;
       }
 
-      // Check idempotency if already placed
+      // Test / Sandbox preview mode verification (strictly disabled when real keys are configured)
+      if (rzp.configured) {
+        res.status(400).json({ error: 'Live Razorpay verification is required.' });
+        return;
+      }
+      if (req.body?.testConfirmed !== true) {
+        res.status(400).json({ error: 'Payment confirmation was not completed.' });
+        return;
+      }
+      const verifiedPaymentId = `pay_test_${crypto.randomBytes(6).toString('hex')}`;
+
       const existing = await db
         .select()
         .from(orders)
@@ -766,10 +1066,113 @@ async function startServer() {
     } catch (error) {
       console.error('Verify payment failed:', error);
       const message =
-        error instanceof Error && error.message.startsWith('Insufficient stock')
+        error instanceof Error &&
+        (error.message.startsWith('Insufficient stock') ||
+          error.message === 'Payment amount mismatch.')
           ? error.message
           : 'Unable to verify payment and create order.';
       res.status(400).json({ error: message });
+    }
+  });
+
+  // Razorpay Webhook (Authoritative background payment confirmation & failure tracking)
+  app.post('/api/webhooks/razorpay', async (req: Request, res: Response) => {
+    try {
+      const rzp = getRazorpayConfig();
+      if (!rzp.webhookSecret) {
+        res.status(503).json({ error: 'Razorpay webhook secret not configured.' });
+        return;
+      }
+      const receivedSig = String(req.headers['x-razorpay-signature'] || '');
+      const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+      if (!receivedSig || !rawBody) {
+        res.status(400).json({ error: 'Missing webhook signature or payload.' });
+        return;
+      }
+      const expectedSig = crypto
+        .createHmac('sha256', rzp.webhookSecret)
+        .update(rawBody)
+        .digest('hex');
+
+      const sigBuf = Buffer.from(receivedSig);
+      const expBuf = Buffer.from(expectedSig);
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        res.status(400).json({ error: 'Invalid webhook signature.' });
+        return;
+      }
+
+      const event = req.body as {
+        event?: string;
+        payload?: {
+          payment?: {
+            entity?: {
+              id?: string;
+              order_id?: string;
+              status?: string;
+              amount?: number;
+              currency?: string;
+            };
+          };
+          order?: {
+            entity?: {
+              id?: string;
+              amount_paid?: number;
+              currency?: string;
+              status?: string;
+            };
+          };
+        };
+      };
+
+      const paymentEntity = event.payload?.payment?.entity;
+      const orderEntity = event.payload?.order?.entity;
+
+      if (event.event === 'payment.captured' || event.event === 'order.paid') {
+        const rzpOrderId = paymentEntity?.order_id || orderEntity?.id;
+        const rzpPaymentId = paymentEntity?.id || '';
+        const paidAmount = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? 0);
+        const currency = String(paymentEntity?.currency || orderEntity?.currency || '').toUpperCase();
+
+        if (event.event === 'payment.captured' && paymentEntity?.status !== 'captured') {
+          res.json({ received: true, ignored: true });
+          return;
+        }
+
+        if (rzpOrderId && currency === 'INR' && Number.isFinite(paidAmount) && paidAmount > 0) {
+          const settled = await settleOrderAsPaid({
+            razorpayOrderId: rzpOrderId,
+            razorpayPaymentId: rzpPaymentId || `rzp_wh_${rzpOrderId}`,
+            expectedAmountPaise: paidAmount,
+          });
+          if (settled && !settled.alreadyPaid) {
+            invalidateStorefrontCache();
+          }
+        }
+      } else if (event.event === 'payment.failed') {
+        const rzpOrderId = paymentEntity?.order_id;
+        if (rzpOrderId) {
+          await db
+            .update(orders)
+            .set({
+              paymentStatus: 'rejected',
+              orderStatus: 'cancelled',
+              ...(paymentEntity?.id ? { razorpayPaymentId: paymentEntity.id } : {}),
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(orders.razorpayOrderId, rzpOrderId),
+                eq(orders.paymentStatus, 'pending_verification'),
+              ),
+            );
+          invalidateStorefrontCache();
+        }
+      }
+
+      res.json({ received: true });
+    } catch (error) {
+      console.error('Razorpay webhook error:', error);
+      res.status(500).json({ error: 'Webhook processing failed.' });
     }
   });
 
@@ -1033,6 +1436,7 @@ async function startServer() {
         db.select().from(contactMessages).orderBy(desc(contactMessages.createdAt)),
       ]);
 
+      const rzp = getRazorpayConfig();
       res.json({
         products: allProducts,
         categories: allCategories,
@@ -1043,6 +1447,11 @@ async function startServer() {
         discountCodes: allDiscounts,
         settings: settingsRows[0] ?? null,
         contactMessages: allMessages,
+        paymentGateway: {
+          configured: rzp.configured,
+          mode: rzp.mode,
+          webhookConfigured: rzp.webhookConfigured,
+        },
       });
     } catch (error) {
       console.error('Admin dashboard error:', error);
@@ -1246,6 +1655,7 @@ async function startServer() {
     try {
       const id = Number(req.params['id']);
       const allowedStatuses = [
+        'pending',
         'confirmed',
         'processing',
         'packed',
@@ -1260,15 +1670,28 @@ async function startServer() {
         return;
       }
 
+      const updateFields: Partial<typeof orders.$inferInsert> = {
+        orderStatus,
+        courierName: String(req.body?.courierName || '').trim() || null,
+        trackingNumber: String(req.body?.trackingNumber || '').trim() || null,
+        trackingUrl: sanitizeSafeUrl(String(req.body?.trackingUrl || '')) || null,
+        updatedAt: new Date(),
+      };
+
+      const rawPaymentStatus = req.body?.paymentStatus;
+      if (rawPaymentStatus !== undefined && rawPaymentStatus !== null && rawPaymentStatus !== '') {
+        const allowedPaymentStatuses = ['pending_verification', 'paid', 'rejected'];
+        const normalizedPaymentStatus = String(rawPaymentStatus);
+        if (!allowedPaymentStatuses.includes(normalizedPaymentStatus)) {
+          res.status(400).json({ error: 'Invalid payment status.' });
+          return;
+        }
+        updateFields.paymentStatus = normalizedPaymentStatus;
+      }
+
       const [updated] = await db
         .update(orders)
-        .set({
-          orderStatus,
-          courierName: String(req.body?.courierName || '').trim() || null,
-          trackingNumber: String(req.body?.trackingNumber || '').trim() || null,
-          trackingUrl: sanitizeSafeUrl(String(req.body?.trackingUrl || '')) || null,
-          updatedAt: new Date(),
-        })
+        .set(updateFields)
         .where(eq(orders.id, id))
         .returning();
 
@@ -1284,6 +1707,14 @@ async function startServer() {
   app.put('/api/admin/settings', requireAuth, requireAdmin, async (req: AuthRequest, res: Response) => {
     try {
       const b = req.body ?? {};
+      const rawUpiId = String(b.upiId ?? '').trim();
+      if (rawUpiId && !isValidUpiId(rawUpiId)) {
+        res.status(400).json({ error: 'Enter a valid UPI ID (e.g. yourname@fam or name@ybl).' });
+        return;
+      }
+      const rawQrUrl = String(b.upiQrImageUrl ?? '').trim();
+      const safeQrUrl = rawQrUrl ? sanitizeSafeUrl(rawQrUrl) : null;
+
       const [updated] = await db
         .update(siteSettings)
         .set({
@@ -1304,6 +1735,9 @@ async function startServer() {
             0,
             Math.round(Number(b.freeShippingThresholdInr ?? 399)),
           ),
+          upiId: rawUpiId,
+          upiPayeeName: String(b.upiPayeeName ?? 'TAPDILLI').trim().slice(0, 60) || 'TAPDILLI',
+          upiQrImageUrl: safeQrUrl,
           updatedAt: new Date(),
         })
         .where(eq(siteSettings.key, 'main'))

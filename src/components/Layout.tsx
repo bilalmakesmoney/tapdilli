@@ -93,10 +93,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const instagramHref = settings?.instagramUrl || 'https://www.instagram.com/tapdillil';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFBDC5] text-[#670626]">
+    <div className="min-h-screen flex flex-col bg-[#FFBDC5] text-[#670626] overflow-x-clip">
       {/* Slim Non-Sticky Announcement Bar */}
       {settings?.announcementActive !== false && (
-        <div className="bg-[#670626] text-[#FFBDC5] text-[11px] sm:text-xs py-2 px-4 text-center">
+        <div className="bg-[#670626] text-[#FFBDC5] text-[11px] sm:text-xs py-1.5 sm:py-2 px-3 sm:px-4 text-center">
           <p className="max-w-6xl mx-auto leading-snug font-medium tracking-wide">
             {settings?.announcementText ||
               'Free shipping above ₹399 · Precision-cut for DMRC & NCMC Metro Cards'}
@@ -105,21 +105,21 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
 
       {/* Sticky 3-Zone Header */}
-      <header className="sticky top-0 z-40 h-14 bg-[#FFBDC5]/90 backdrop-blur-md border-b border-[#670626]/15">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-40 h-13 sm:h-14 bg-[#FFBDC5]/90 backdrop-blur-md border-b border-[#670626]/15">
+        <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-6 lg:gap-8">
           {/* Left: Brand Wordmark */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="md:hidden p-2 -ml-2 text-[#670626] hover:text-[#4B041B]"
+              className="md:hidden min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center text-[#670626] hover:text-[#4B041B]"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
             <Link
               to="/"
-              className="font-display text-2xl font-semibold tracking-tight text-[#670626] whitespace-nowrap shrink-0"
+              className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#670626] whitespace-nowrap shrink-0"
             >
               TAPDILLI
             </Link>
@@ -128,7 +128,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {/* Centre: Primary Nav Links */}
           <nav
             aria-label="Main navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#670626]/80"
+            className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-[#670626]/80"
           >
             {navItems.map((item) => (
               <NavLink
@@ -149,12 +149,12 @@ export function Layout({ children }: { children: ReactNode }) {
           </nav>
 
           {/* Right: Search & Shopping Bag */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search skins"
-              className="p-2.5 rounded-full text-[#670626] hover:bg-[#FFF5F7]/60 transition-colors cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-[#670626] hover:bg-[#FFF5F7]/60 transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -163,7 +163,7 @@ export function Layout({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`Open shopping bag, ${cartCount} items`}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#670626] bg-[#FFF5F7]/85 border border-[#670626]/25 hover:border-[#670626] hover:bg-[#FFF5F7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 min-h-[38px] rounded-full text-xs font-semibold text-[#670626] bg-[#FFF5F7]/85 border border-[#670626]/25 hover:border-[#670626] hover:bg-[#FFF5F7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ShoppingBag className="w-4 h-4" aria-hidden="true" />
               <span className="font-mono-tabular">{cartCount}</span>
@@ -176,10 +176,10 @@ export function Layout({ children }: { children: ReactNode }) {
       <main className="flex-1">{children}</main>
 
       {/* Minimal Editorial Footer */}
-      <footer className="bg-[#FFF5F7] border-t border-[#670626]/15 mt-20 text-[#670626]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
-            <div className="md:col-span-4 space-y-4">
+      <footer className="bg-[#FFF5F7] border-t border-[#670626]/15 mt-14 sm:mt-20 text-[#670626]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
+            <div className="sm:col-span-2 lg:col-span-4 space-y-4">
               <Link to="/" className="font-display text-2xl font-semibold tracking-tight text-[#670626]">
                 TAPDILLI
               </Link>
@@ -197,7 +197,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </a>
             </div>
 
-            <div className="md:col-span-2 space-y-3">
+            <div className="lg:col-span-2 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
                 Shop
               </p>
@@ -225,7 +225,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </ul>
             </div>
 
-            <div className="md:col-span-3 space-y-3">
+            <div className="lg:col-span-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
                 Customer Support
               </p>
@@ -248,7 +248,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </ul>
             </div>
 
-            <div className="md:col-span-3 space-y-3">
+            <div className="lg:col-span-3 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
                 Policies
               </p>
@@ -279,7 +279,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
           <div className="mt-12 pt-6 border-t border-[#670626]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#7A1F3C]">
             <p>© {new Date().getFullYear()} TAPDILLI. All rights reserved.</p>
-            <p>UPI & Card Payments via Razorpay · Pan-India Dispatch</p>
+            <p>Auto-Verified UPI (FamPay, GPay, PhonePe, Paytm) & Card Payments via Razorpay · Pan-India Dispatch</p>
           </div>
         </div>
       </footer>
@@ -291,7 +291,7 @@ export function Layout({ children }: { children: ReactNode }) {
             className="fixed inset-0 bg-[#2C0210]/55"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] bg-[#FFF5F7] text-[#670626] h-full p-6 flex flex-col justify-between z-10 border-r border-[#670626]/15 rounded-r-2xl">
+          <div className="relative w-72 max-w-[85vw] bg-[#FFF5F7] text-[#670626] h-full p-5 sm:p-6 flex flex-col justify-between gap-6 overflow-y-auto z-10 border-r border-[#670626]/15 rounded-r-2xl">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-[#670626]/15">
                 <span className="font-display text-xl font-semibold tracking-tight">
@@ -344,32 +344,38 @@ export function Layout({ children }: { children: ReactNode }) {
 
       {/* Search Overlay */}
       {searchOpen && (
-        <div className="fixed inset-0 z-50 bg-[#2C0210]/50 backdrop-blur-xs flex items-start justify-center pt-16 px-4">
-          <div className="bg-[#FFF5F7] text-[#670626] w-full max-w-xl border border-[#670626]/20 rounded-2xl p-6 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 bg-[#2C0210]/50 backdrop-blur-xs flex items-start justify-center pt-8 sm:pt-16 px-3 sm:px-4"
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="bg-[#FFF5F7] text-[#670626] w-full max-w-xl max-h-[85vh] overflow-y-auto border border-[#670626]/20 rounded-2xl p-4 sm:p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-display text-lg font-semibold">Search Metro Skins</h2>
               <button
                 type="button"
                 onClick={() => setSearchOpen(false)}
                 aria-label="Close search"
-                className="p-1.5 text-[#670626] hover:text-[#4B041B]"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#670626] hover:text-[#4B041B]"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleSearchSubmit} className="flex gap-2">
+            <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2">
               <input
                 type="search"
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Monolith, Rose Atelier, Heritage..."
-                className="flex-1 bg-white border border-[#670626]/25 rounded-full px-4 py-2.5 text-sm text-[#670626] placeholder:text-[#7A1F3C]/70 focus:outline-none focus:border-[#670626]"
+                className="flex-1 min-w-0 bg-white border border-[#670626]/25 rounded-full px-4 py-2.5 text-sm text-[#670626] placeholder:text-[#7A1F3C]/70 focus:outline-none focus:border-[#670626]"
               />
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer shrink-0"
               >
                 Search
               </button>
@@ -470,6 +476,7 @@ export function Layout({ children }: { children: ReactNode }) {
                             backSrc={item.customBackImageUrl}
                             alt={item.name}
                             hoverFan={false}
+                            showLabels={false}
                           />
                         ) : (
                           <SkinArtworkMedia

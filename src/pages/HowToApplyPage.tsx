@@ -50,9 +50,9 @@ export function HowToApplyPage() {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-16 text-[#670626]">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-16 space-y-12 sm:space-y-16 text-[#670626]">
       {/* Editorial Header */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center border-b border-[#670626]/15 pb-14">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center border-b border-[#670626]/15 pb-10 sm:pb-14">
         <div className="lg:col-span-5 space-y-4">
           <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
             Installation Guide
@@ -60,19 +60,19 @@ export function HowToApplyPage() {
           <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight headline-balance">
             Applying Your Skin Is Easy.
           </h1>
-          <p className="text-base text-[#4E0A20] leading-relaxed">
+          <p className="text-sm sm:text-base text-[#4E0A20] leading-relaxed">
             Every TAPDILLI skin features micro air-release adhesive channels—meaning bubbles push right out and corners stay crisp through months of daily metro taps.
           </p>
           <Link
             to="/shop"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors w-full sm:w-auto"
           >
             <span>Pick Your Skin</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="lg:col-span-7 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-2.5">
+        <div className="lg:col-span-7 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-2 sm:p-2.5">
           <div className="aspect-video rounded-xl bg-[#FFDDE2]/45 overflow-hidden">
             <img
               src="/src/assets/images/howto_blush_wrap_1797073954491.jpg"
@@ -103,15 +103,15 @@ export function HowToApplyPage() {
                 controls
                 playsInline
                 preload="metadata"
-                className="w-full max-w-[300px] aspect-[9/16] max-h-[520px] object-contain rounded-xl bg-black"
+                className="w-full max-w-[260px] sm:max-w-[300px] aspect-[9/16] max-h-[440px] sm:max-h-[520px] object-contain rounded-xl bg-black"
               />
             </div>
-            <div className="lg:col-span-7 p-6 sm:p-10 space-y-4">
+            <div className="lg:col-span-7 p-5 sm:p-10 space-y-4">
               <div className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-semibold text-[#7A1F3C] bg-[#FFDDE2]/60 px-3 py-1 rounded-full">
                 <Play className="w-3 h-3" aria-hidden="true" />
                 <span>{tutorialVideos[0].durationLabel} Walkthrough</span>
               </div>
-              <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#670626]">
+              <h3 className="font-display text-xl sm:text-3xl font-semibold text-[#670626]">
                 {tutorialVideos[0].title}
               </h3>
               <p className="text-sm sm:text-base text-[#4E0A20] leading-relaxed max-w-xl">

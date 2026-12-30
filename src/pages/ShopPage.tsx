@@ -52,13 +52,13 @@ export function ShopPage() {
   const hasActiveFilters = Boolean(search || category !== 'all' || filterTag !== 'all');
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       {/* Page Header */}
-      <div className="border-b border-[#670626]/15 pb-8">
+      <div className="border-b border-[#670626]/15 pb-6 sm:pb-8">
         <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
           Catalog · DMRC & NCMC Compatible
         </p>
-        <div className="mt-2 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="mt-2 flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4">
           <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#670626]">
             Metro Card Skins
           </h1>
@@ -69,9 +69,9 @@ export function ShopPage() {
       </div>
 
       {/* Search, Category & Filter Controls */}
-      <div className="py-6 space-y-4 border-b border-[#670626]/15">
+      <div className="py-5 sm:py-6 space-y-4 border-b border-[#670626]/15">
         <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 md:max-w-md">
             <Search
               className="w-4 h-4 text-[#7A1F3C] absolute left-4 top-1/2 -translate-y-1/2"
               aria-hidden="true"
@@ -87,8 +87,8 @@ export function ShopPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 text-xs text-[#7A1F3C]">
-              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-xs text-[#7A1F3C] flex-1 sm:flex-initial">
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <label htmlFor="sort-select" className="sr-only">
                 Sort products
               </label>
@@ -96,7 +96,7 @@ export function ShopPage() {
                 id="sort-select"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="bg-[#FFF5F7] border border-[#670626]/20 rounded-full px-4 py-2 text-xs font-medium text-[#670626] focus:outline-none focus:border-[#670626]"
+                className="w-full sm:w-auto bg-[#FFF5F7] border border-[#670626]/20 rounded-full px-4 py-2 text-xs font-medium text-[#670626] focus:outline-none focus:border-[#670626]"
               >
                 <option value="featured">Sort: Featured</option>
                 <option value="popularity">Sort: Popularity</option>
@@ -120,12 +120,16 @@ export function ShopPage() {
         </div>
 
         {/* Category & Tag Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Category filter">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 lg:gap-4">
+          <div
+            className="flex sm:flex-wrap items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Category filter"
+          >
             <button
               type="button"
               onClick={() => setCategory('all')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 category === 'all'
                   ? 'bg-[#670626] text-[#FFF5F7]'
                   : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
@@ -138,7 +142,7 @@ export function ShopPage() {
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.slug)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   category === cat.slug
                     ? 'bg-[#670626] text-[#FFF5F7]'
                     : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
@@ -149,7 +153,11 @@ export function ShopPage() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Collection filter">
+          <div
+            className="flex sm:flex-wrap items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Collection filter"
+          >
             {[
               { id: 'all', label: 'All Drops' },
               { id: 'bestsellers', label: 'Bestsellers' },
@@ -164,7 +172,7 @@ export function ShopPage() {
                     tab.id as 'all' | 'bestsellers' | 'new-arrivals' | 'trending',
                   )
                 }
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   filterTag === tab.id
                     ? 'bg-[#670626] text-[#FFBDC5]'
                     : 'bg-[#FFDDE2]/60 border border-[#670626]/20 text-[#670626] hover:border-[#670626]'

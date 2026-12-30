@@ -156,11 +156,11 @@ export function CustomSkinStudio() {
   return (
     <section
       id="custom-skin-studio"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20"
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16 lg:pt-20"
     >
       <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
         {/* Left: Live ISO-7810 Metro Card Preview Stage */}
-        <div className="lg:col-span-6 bg-[#FFDDE2]/55 border-b lg:border-b-0 lg:border-r border-[#670626]/15 p-6 sm:p-10 flex flex-col items-center justify-center gap-5">
+        <div className="lg:col-span-6 bg-[#FFDDE2]/55 border-b lg:border-b-0 lg:border-r border-[#670626]/15 p-4 sm:p-8 lg:p-10 flex flex-col items-center justify-center gap-4 sm:gap-5">
           <div className="w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-xs text-[#7A1F3C]">
             <span className="uppercase tracking-[0.16em] font-semibold text-[#670626]">
               Live Card Preview
@@ -256,7 +256,7 @@ export function CustomSkinStudio() {
           )}
 
           <div className="w-full max-w-md flex flex-wrap items-center justify-between gap-2 text-xs text-[#4E0A20]">
-            <span className="truncate max-w-[260px]">
+            <span className="truncate max-w-full sm:max-w-[260px]">
               {hasBoth
                 ? `Pair ready: ${frontFileName || 'Front'} + ${backFileName || 'Back'}`
                 : activeSingleUrl
@@ -292,13 +292,13 @@ export function CustomSkinStudio() {
         </div>
 
         {/* Right: Upload & Custom Configuration */}
-        <div className="lg:col-span-6 p-6 sm:p-10 flex flex-col justify-between space-y-5 text-[#670626]">
+        <div className="lg:col-span-6 p-4 sm:p-8 lg:p-10 flex flex-col justify-between space-y-5 text-[#670626]">
           <div className="space-y-2">
             <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
               Custom Print Studio · 2-Skin Pack
             </p>
-            <div className="flex items-baseline justify-between gap-4">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#670626] headline-balance">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 className="font-display text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-[#670626] headline-balance">
                 Put Your Own Images on a Metro Card
               </h2>
               <span className="font-mono-tabular text-xl font-bold text-[#670626] shrink-0">
@@ -478,8 +478,8 @@ export function CustomSkinStudio() {
           )}
 
           {/* Quantity + Add to Bag */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 pt-3 border-t border-[#670626]/15">
-            <div className="inline-flex items-center bg-white border border-[#670626]/25 rounded-full overflow-hidden shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-3 border-t border-[#670626]/15">
+            <div className="inline-flex items-center justify-between sm:justify-start bg-white border border-[#670626]/25 rounded-full overflow-hidden shrink-0 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -505,9 +505,9 @@ export function CustomSkinStudio() {
               type="button"
               disabled={uploadingSlot !== null}
               onClick={handleAddCustomToBag}
-              className="flex-1 py-3.5 px-6 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="w-full sm:flex-1 py-3.5 px-5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 text-center"
             >
-              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+              <ShoppingBag className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
                 {backUrl ? 'Add 2 Custom Skins to Bag' : 'Add Custom Skin to Bag'} ·{' '}
                 {formatInr(CUSTOM_SKIN_PRICE_INR * quantity)}

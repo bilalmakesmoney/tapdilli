@@ -43,8 +43,8 @@ export function ContactPage() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 text-[#670626]">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-16 text-[#670626]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         <div className="lg:col-span-5 space-y-6">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
@@ -61,12 +61,12 @@ export function ContactPage() {
           <div className="space-y-3 pt-4 border-t border-[#670626]/15">
             <a
               href={`mailto:${contactEmail}`}
-              className="flex items-center gap-3 p-4 rounded-2xl bg-[#FFF5F7] border border-[#670626]/15 hover:border-[#670626] transition-colors"
+              className="flex items-center gap-3 p-4 rounded-2xl bg-[#FFF5F7] border border-[#670626]/15 hover:border-[#670626] transition-colors min-w-0"
             >
               <Mail className="w-4 h-4 text-[#670626] shrink-0" aria-hidden="true" />
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-[#7A1F3C]">Business Email</p>
-                <p className="text-sm font-semibold text-[#670626]">{contactEmail}</p>
+                <p className="text-sm font-semibold text-[#670626] break-all">{contactEmail}</p>
               </div>
             </a>
 
@@ -189,7 +189,7 @@ export function ContactPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer"
               >
                 {submitting ? 'Sending...' : 'Send Message'}
               </button>

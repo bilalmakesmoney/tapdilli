@@ -78,6 +78,11 @@ export function AdminPage() {
   const [discounts, setDiscounts] = useState<DiscountCode[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [paymentGateway, setPaymentGateway] = useState<{
+    configured: boolean;
+    mode: 'live' | 'test' | 'unconfigured';
+    webhookConfigured: boolean;
+  } | null>(null);
 
   // Order search
   const [orderQuery, setOrderQuery] = useState('');
@@ -143,6 +148,7 @@ export function AdminPage() {
       setDiscounts(data.discountCodes || []);
       setMessages(data.contactMessages || []);
       setSettings(data.settings || null);
+      setPaymentGateway(data.paymentGateway || null);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Unable to load dashboard.');
     } finally {
@@ -534,14 +540,27 @@ export function AdminPage() {
     courierName: string,
     trackingNumber: string,
     trackingUrl: string,
+    paymentStatus?: string,
   ) => {
     const res = await authFetch(`/api/admin/orders/${orderId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ orderStatus, courierName, trackingNumber, trackingUrl }),
+      body: JSON.stringify({
+        orderStatus,
+        courierName,
+        trackingNumber,
+        trackingUrl,
+        ...(paymentStatus ? { paymentStatus } : {}),
+      }),
     });
     if (res.ok) {
       await loadDashboard(orderQuery);
-      setFeedback('Order tracking updated.');
+      setFeedback(
+        paymentStatus === 'paid'
+          ? 'Payment marked verified & order confirmed.'
+          : paymentStatus === 'rejected'
+            ? 'Payment marked as not received.'
+            : 'Order tracking updated.',
+      );
     }
   };
 
@@ -757,7 +776,7 @@ export function AdminPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#670626]/15 pb-4">
+      <div className="flex sm:flex-wrap gap-2 overflow-x-auto border-b border-[#670626]/15 pb-4 -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { id: 'products', label: `Products (${products.length})` },
           { id: 'orders', label: `Orders (${orders.length})` },
@@ -768,7 +787,7 @@ export function AdminPage() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id as AdminTab)}
-            className={`px-4 py-2 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-4 py-2 rounded-full text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
               tab === t.id
                 ? 'bg-[#670626] text-[#FFF5F7]'
                 : 'bg-[#FFF5F7] border border-[#670626]/20 text-[#670626] hover:border-[#670626]'
@@ -1200,7 +1219,7 @@ export function AdminPage() {
                   key={prod.id}
                   className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <div className="w-20 h-14 rounded-lg border border-[#670626]/15 shrink-0 bg-[#FFDDE2]/40 overflow-hidden">
                       {prod.images.length >= 2 ? (
                         <DualSkinStack
@@ -1208,6 +1227,7 @@ export function AdminPage() {
                           backSrc={prod.images[1] || ''}
                           alt={prod.name}
                           hoverFan={false}
+                          showLabels={false}
                         />
                       ) : (
                         <SkinArtworkMedia
@@ -1217,9 +1237,9 @@ export function AdminPage() {
                         />
                       )}
                     </div>
-                    <div>
-                      <p className="font-display text-sm font-semibold">{prod.name}</p>
-                      <p className="text-xs text-[#7A1F3C]">
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-semibold truncate">{prod.name}</p>
+                      <p className="text-xs text-[#7A1F3C] break-words">
                         <span className="font-mono-tabular">{formatInr(prod.priceInr)}</span> ·{' '}
                         {prod.inventory} in stock · {prod.categorySlug}
                       </p>
@@ -1319,18 +1339,18 @@ export function AdminPage() {
               e.preventDefault();
               loadDashboard(orderQuery);
             }}
-            className="flex gap-2 max-w-md"
+            className="flex flex-col sm:flex-row gap-2 max-w-md"
           >
             <input
               type="search"
               value={orderQuery}
               onChange={(e) => setOrderQuery(e.target.value)}
               placeholder="Search Order ID, customer name, or phone..."
-              className="flex-1 bg-[#FFF5F7] border border-[#670626]/30 px-3.5 py-2 text-sm text-[#670626]"
+              className="flex-1 min-w-0 bg-[#FFF5F7] border border-[#670626]/30 px-3.5 py-2 text-sm text-[#670626]"
             />
             <button
               type="submit"
-              className="px-4 py-2 bg-[#670626] text-[#FFF5F7] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#4B041B]"
+              className="px-4 py-2 bg-[#670626] text-[#FFF5F7] text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#4B041B] shrink-0"
             >
               <Search className="w-3.5 h-3.5" aria-hidden="true" />
               Search
@@ -1493,10 +1513,10 @@ export function AdminPage() {
             <h2 className="font-display text-lg font-semibold">Tutorial Videos</h2>
             <div className="divide-y divide-[#670626]/15">
               {videos.map((v) => (
-                <div key={v.id} className="py-3 flex items-center justify-between gap-4">
-                  <div>
+                <div key={v.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+                  <div className="min-w-0">
                     <p className="text-sm font-medium">{v.title}</p>
-                    <p className="text-xs text-[#7A1F3C] font-mono-tabular">{v.videoUrl}</p>
+                    <p className="text-xs text-[#7A1F3C] font-mono-tabular break-all">{v.videoUrl}</p>
                   </div>
                   <button
                     type="button"
@@ -1504,7 +1524,7 @@ export function AdminPage() {
                       await authFetch(`/api/admin/videos/${v.id}`, { method: 'DELETE' });
                       await Promise.all([loadDashboard(orderQuery), refreshStorefront()]);
                     }}
-                    className="text-xs text-red-800 underline"
+                    className="text-xs text-red-800 underline self-start sm:self-center shrink-0"
                   >
                     Remove
                   </button>
@@ -1607,14 +1627,14 @@ export function AdminPage() {
               }}
               className="space-y-3 pt-3 border-t border-[#670626]/20"
             >
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   required
                   value={faqQ}
                   onChange={(e) => setFaqQ(e.target.value)}
                   placeholder="Question"
-                  className="flex-1 bg-white border border-[#670626]/30 px-3 py-2 text-xs"
+                  className="flex-1 min-w-0 bg-white border border-[#670626]/30 px-3 py-2 text-xs"
                 />
                 <select
                   value={faqCat}
@@ -1649,7 +1669,7 @@ export function AdminPage() {
             ) : (
               <div className="divide-y divide-[#670626]/15">
                 {reviews.map((r) => (
-                  <div key={r.id} className="py-3 flex items-center justify-between gap-4">
+                  <div key={r.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-center gap-3 min-w-0">
                       {r.imageUrl && (
                         <img
@@ -1666,7 +1686,7 @@ export function AdminPage() {
                         <p className="text-xs text-[#4E0A20] line-clamp-2">{r.comment}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
                       <button
                         type="button"
                         onClick={async () => {
@@ -1676,7 +1696,7 @@ export function AdminPage() {
                           });
                           await Promise.all([loadDashboard(orderQuery), refreshStorefront()]);
                         }}
-                        className="px-3 py-1 bg-white border border-[#670626]/30 text-xs"
+                        className="px-3 py-1.5 bg-white border border-[#670626]/30 text-xs"
                       >
                         {r.isPublished ? 'Hide' : 'Publish'}
                       </button>
@@ -1686,7 +1706,7 @@ export function AdminPage() {
                           await authFetch(`/api/admin/reviews/${r.id}`, { method: 'DELETE' });
                           await Promise.all([loadDashboard(orderQuery), refreshStorefront()]);
                         }}
-                        className="text-xs text-red-800 underline"
+                        className="px-2 py-1.5 text-xs text-red-800 underline"
                       >
                         Delete
                       </button>
@@ -1702,6 +1722,52 @@ export function AdminPage() {
       {/* TAB 4: SETTINGS, PROMOS & MESSAGES */}
       {tab === 'settings' && (
         <div className="space-y-8">
+          {paymentGateway && (
+            <div className="bg-[#FFF5F7] border border-[#670626]/25 p-6 space-y-3">
+              <h2 className="font-display text-lg font-semibold border-b border-[#670626]/20 pb-3">
+                Razorpay Production Status
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div className="bg-white border border-[#670626]/15 p-4 rounded-xl">
+                  <p className="text-xs uppercase tracking-wider text-[#7A1F3C] font-semibold">
+                    Gateway Mode
+                  </p>
+                  <p
+                    className={`mt-1 font-semibold ${
+                      paymentGateway.mode === 'live'
+                        ? 'text-emerald-800'
+                        : paymentGateway.mode === 'test'
+                          ? 'text-amber-800'
+                          : 'text-red-800'
+                    }`}
+                  >
+                    {paymentGateway.mode === 'live'
+                      ? 'Live Mode (Real Payments Enabled)'
+                      : paymentGateway.mode === 'test'
+                        ? 'Test Mode (Simulated Payments Only)'
+                        : 'Unconfigured (Sandbox Preview)'}
+                  </p>
+                </div>
+                <div className="bg-white border border-[#670626]/15 p-4 rounded-xl">
+                  <p className="text-xs uppercase tracking-wider text-[#7A1F3C] font-semibold">
+                    Webhook Verification
+                  </p>
+                  <p
+                    className={`mt-1 font-semibold ${
+                      paymentGateway.webhookConfigured ? 'text-emerald-800' : 'text-amber-800'
+                    }`}
+                  >
+                    {paymentGateway.webhookConfigured
+                      ? 'Configured (/api/webhooks/razorpay)'
+                      : 'Missing RAZORPAY_WEBHOOK_SECRET'}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-[#7A1F3C]">
+                Manage live keys strictly in AI Studio Settings → Secrets: <span className="font-mono-tabular">RAZORPAY_KEY_ID</span>, <span className="font-mono-tabular">RAZORPAY_KEY_SECRET</span>, and <span className="font-mono-tabular">RAZORPAY_WEBHOOK_SECRET</span>.
+              </p>
+            </div>
+          )}
           {settings && (
             <form
               onSubmit={handleSaveSettings}
@@ -1782,6 +1848,7 @@ export function AdminPage() {
                   />
                 </div>
               </div>
+
               <button
                 type="submit"
                 className="px-5 py-2.5 bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B] cursor-pointer"
@@ -1847,7 +1914,7 @@ export function AdminPage() {
                 setDiscCode('');
                 await loadDashboard(orderQuery);
               }}
-              className="flex flex-wrap gap-2 pt-3 border-t border-[#670626]/20"
+              className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 pt-3 border-t border-[#670626]/20"
             >
               <input
                 type="text"
@@ -1855,12 +1922,12 @@ export function AdminPage() {
                 value={discCode}
                 onChange={(e) => setDiscCode(e.target.value)}
                 placeholder="CODE"
-                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs font-mono-tabular uppercase"
+                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs font-mono-tabular uppercase min-w-0"
               />
               <select
                 value={discType}
                 onChange={(e) => setDiscType(e.target.value as 'percent' | 'flat')}
-                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs"
+                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs min-w-0"
               >
                 <option value="percent">Percent %</option>
                 <option value="flat">Flat ₹</option>
@@ -1870,18 +1937,18 @@ export function AdminPage() {
                 value={discVal}
                 onChange={(e) => setDiscVal(e.target.value)}
                 placeholder="Value"
-                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs w-24 font-mono-tabular"
+                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs w-full sm:w-24 font-mono-tabular min-w-0"
               />
               <input
                 type="number"
                 value={discMin}
                 onChange={(e) => setDiscMin(e.target.value)}
                 placeholder="Min ₹"
-                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs w-24 font-mono-tabular"
+                className="bg-white border border-[#670626]/30 px-3 py-2 text-xs w-full sm:w-24 font-mono-tabular min-w-0"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 px-4 py-2 bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B]"
+                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 px-4 py-2 bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B]"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 Create Code
@@ -1899,13 +1966,13 @@ export function AdminPage() {
             ) : (
               <div className="divide-y divide-[#670626]/15">
                 {messages.map((m) => (
-                  <div key={m.id} className="py-3 flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {m.name} · <span className="text-[#7A1F3C]">{m.email}</span>
+                  <div key={m.id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium break-words">
+                        {m.name} · <span className="text-[#7A1F3C] break-all">{m.email}</span>
                         {m.orderNumber ? ` · ${m.orderNumber}` : ''}
                       </p>
-                      <p className="text-xs text-[#4E0A20] mt-1">{m.message}</p>
+                      <p className="text-xs text-[#4E0A20] mt-1 break-words">{m.message}</p>
                     </div>
                     <button
                       type="button"
@@ -1918,7 +1985,7 @@ export function AdminPage() {
                         });
                         await loadDashboard(orderQuery);
                       }}
-                      className="px-3 py-1 bg-white border border-[#670626]/30 text-xs shrink-0"
+                      className="px-3 py-1 bg-white border border-[#670626]/30 text-xs shrink-0 self-start"
                     >
                       {m.status === 'open' ? 'Mark Resolved' : 'Resolved'}
                     </button>
@@ -1944,6 +2011,7 @@ function OrderAdminRow({
     courierName: string,
     trackingNumber: string,
     trackingUrl: string,
+    paymentStatus?: string,
   ) => Promise<void>;
 }) {
   const [status, setStatus] = useState(order.orderStatus);
@@ -1952,20 +2020,72 @@ function OrderAdminRow({
   const [url, setUrl] = useState(order.trackingUrl || '');
   const [saving, setSaving] = useState(false);
 
+  const isPendingPayment = order.paymentStatus === 'pending_verification';
+
   return (
     <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-5 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#670626]/15 pb-3">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 border-b border-[#670626]/15 pb-3">
+        <div className="min-w-0">
           <p className="font-mono-tabular font-bold text-base">
             {order.orderNumber} · {formatInr(order.totalInr)}
           </p>
-          <p className="text-xs text-[#4E0A20]">
+          <p className="text-xs text-[#4E0A20] break-words">
             {order.customerName} · +91 {order.customerPhone} · {order.shippingAddress},{' '}
             {order.city}, {order.state} {order.pinCode}
           </p>
+          {order.razorpayPaymentId && (
+            <p className="text-xs font-mono-tabular font-semibold text-[#670626] mt-1 break-all">
+              UTR / Ref: {order.razorpayPaymentId}
+            </p>
+          )}
         </div>
-        <div className="text-xs text-[#7A1F3C] font-medium">
-          {order.paymentMethod} ({order.paymentStatus})
+        <div className="flex flex-col sm:items-end gap-2 shrink-0">
+          <span
+            className={`text-xs font-semibold ${
+              isPendingPayment
+                ? 'text-amber-900'
+                : order.paymentStatus === 'rejected'
+                  ? 'text-red-800'
+                  : 'text-emerald-900'
+            }`}
+          >
+            {order.paymentMethod} ·{' '}
+            {isPendingPayment
+              ? 'Pending Verification'
+              : order.paymentStatus === 'rejected'
+                ? 'Not Received'
+                : 'Paid'}
+          </span>
+          {isPendingPayment && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  setStatus('confirmed');
+                  await onSave(order.id, 'confirmed', courier, awb, url, 'paid');
+                  setSaving(false);
+                }}
+                className="px-3 py-1.5 rounded-full bg-emerald-800 text-white text-[11px] font-medium hover:bg-emerald-900 cursor-pointer"
+              >
+                Verify Payment
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  setStatus('cancelled');
+                  await onSave(order.id, 'cancelled', courier, awb, url, 'rejected');
+                  setSaving(false);
+                }}
+                className="px-3 py-1.5 rounded-full bg-white border border-red-300 text-red-800 text-[11px] font-medium hover:bg-red-50 cursor-pointer"
+              >
+                Reject
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -2028,12 +2148,13 @@ function OrderAdminRow({
         ))}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value)}
           className="bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-xs text-[#670626]"
         >
+          <option value="pending">Pending Verification</option>
           <option value="confirmed">Order Confirmed</option>
           <option value="processing">Processing</option>
           <option value="packed">Packed</option>
@@ -2062,7 +2183,7 @@ function OrderAdminRow({
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="Tracking URL (optional)"
-            className="flex-1 bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-xs text-[#670626]"
+            className="flex-1 min-w-0 bg-white border border-[#670626]/25 rounded-lg px-3 py-2 text-xs text-[#670626]"
           />
           <button
             type="button"

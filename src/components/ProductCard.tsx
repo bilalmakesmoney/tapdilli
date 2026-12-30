@@ -53,8 +53,8 @@ export function ProductCard({ product, showQuickAdd = true }: ProductCardProps) 
         </Link>
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-        <div>
+      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#7A1F3C]">
             {product.badge && (
               <>
@@ -67,8 +67,8 @@ export function ProductCard({ product, showQuickAdd = true }: ProductCardProps) 
             <span>{outOfStock ? 'Sold Out' : 'In Stock'}</span>
           </div>
 
-          <Link to={`/product/${product.slug}`} className="block mt-1.5">
-            <h3 className="font-display text-[17px] font-semibold text-[#670626] group-hover:underline transition-colors leading-snug">
+          <Link to={`/product/${product.slug}`} className="block mt-1.5 min-w-0">
+            <h3 className="font-display text-base sm:text-[17px] font-semibold text-[#670626] group-hover:underline transition-colors leading-snug line-clamp-2 break-words">
               {product.name}
             </h3>
             <p className="text-xs text-[#4E0A20] mt-0.5 line-clamp-1">

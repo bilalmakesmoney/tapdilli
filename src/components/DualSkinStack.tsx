@@ -8,6 +8,7 @@ interface DualSkinStackProps {
   subtitle?: string;
   accentColor?: string;
   hoverFan?: boolean;
+  showLabels?: boolean;
 }
 
 export function DualSkinStack({
@@ -18,6 +19,7 @@ export function DualSkinStack({
   subtitle = 'Front + Back Metro Card Skins',
   accentColor = '#670626',
   hoverFan = true,
+  showLabels = true,
 }: DualSkinStackProps) {
   const [frontError, setFrontError] = useState(false);
   const [backError, setBackError] = useState(false);
@@ -82,9 +84,11 @@ export function DualSkinStack({
           onError={() => setBackError(true)}
           className="w-full h-full object-cover [image-rendering:-webkit-optimize-contrast]"
         />
-        <span className="absolute top-1.5 right-2 text-[9px] font-mono-tabular uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#1D060D]/80 text-[#FFF5F7]/95">
-          Back
-        </span>
+        {showLabels && (
+          <span className="absolute top-1.5 right-2 text-[9px] font-mono-tabular uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#1D060D]/80 text-[#FFF5F7]/95">
+            Back
+          </span>
+        )}
       </div>
 
       {/* Front Skin (Lower-Left, foreground) */}
@@ -103,9 +107,11 @@ export function DualSkinStack({
           onError={() => setFrontError(true)}
           className="w-full h-full object-cover [image-rendering:-webkit-optimize-contrast]"
         />
-        <span className="absolute bottom-1.5 left-2 text-[9px] font-mono-tabular uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#1D060D]/80 text-[#FFF5F7]/95">
-          Front
-        </span>
+        {showLabels && (
+          <span className="absolute bottom-1.5 left-2 text-[9px] font-mono-tabular uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#1D060D]/80 text-[#FFF5F7]/95">
+            Front
+          </span>
+        )}
       </div>
     </div>
   );

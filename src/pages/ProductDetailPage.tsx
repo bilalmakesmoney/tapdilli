@@ -135,9 +135,9 @@ export function ProductDetailPage() {
   };
 
   return (
-    <div className="pb-20 md:pb-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <div className="mb-6">
+    <div className="pb-16 md:pb-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 lg:py-12">
+        <div className="mb-5 sm:mb-6">
           <Link
             to="/shop"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#670626] hover:underline"
@@ -147,10 +147,10 @@ export function ProductDetailPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-start">
           {/* Left: Gallery (Pair + Individual Front/Back Views) */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#670626]/15 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#670626]/15 pb-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
                 {hasDualPair ? 'Both Skins Included (Front + Back)' : 'Skin Artwork'}
               </span>
@@ -162,7 +162,7 @@ export function ProductDetailPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-6">
+              <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-3 sm:p-6">
                 <div className="w-full max-w-[560px] mx-auto aspect-[4/3] rounded-xl bg-[#FFDDE2]/45 overflow-hidden flex items-center justify-center">
                   {currentView?.isPair ? (
                     <DualSkinStack
@@ -187,7 +187,7 @@ export function ProductDetailPage() {
                 </div>
               </div>
               {galleryViews.length > 1 && (
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3">
                   {galleryViews.map((view, idx) => (
                     <button
                       key={view.key}
@@ -206,6 +206,7 @@ export function ProductDetailPage() {
                             backSrc={backImage}
                             alt={`${product.name} pair`}
                             hoverFan={false}
+                            showLabels={false}
                           />
                         ) : (
                           <SkinArtworkMedia
@@ -226,7 +227,7 @@ export function ProductDetailPage() {
           </div>
 
           {/* Right: Contiguous Purchase Module */}
-          <div className="lg:col-span-5 lg:sticky lg:top-20 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 sm:p-8 space-y-6 text-[#670626]">
+          <div className="lg:col-span-5 lg:sticky lg:top-20 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-5 sm:p-8 space-y-5 sm:space-y-6 text-[#670626]">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#7A1F3C] font-medium">
                 <span className="capitalize">{product.categorySlug} Series</span>
@@ -240,7 +241,7 @@ export function ProductDetailPage() {
               </h1>
               <p className="text-sm text-[#4E0A20] mt-1">{product.subtitle}</p>
 
-              <div className="mt-4 flex items-baseline gap-3">
+              <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-mono-tabular text-2xl font-bold text-[#670626]">
                   {formatInr(product.priceInr)}
                 </span>
@@ -344,11 +345,11 @@ export function ProductDetailPage() {
         )}
       </div>
 
-      {/* Mobile Sticky Add to Cart Bar (56px / <= 15% cap combined with 56px header) */}
-      <div className="fixed bottom-0 inset-x-0 z-30 md:hidden h-14 bg-[#FFF5F7]/95 backdrop-blur-md border-t border-[#670626]/20 px-4 flex items-center justify-between gap-4">
+      {/* Mobile Sticky Add to Cart Bar (48px / <= 15% cap combined with header) */}
+      <div className="fixed bottom-0 inset-x-0 z-30 md:hidden h-12 bg-[#FFF5F7]/95 backdrop-blur-md border-t border-[#670626]/20 px-4 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#670626] truncate">{product.name}</p>
-          <p className="font-mono-tabular text-xs text-[#7A1F3C]">
+          <p className="font-mono-tabular text-[11px] text-[#7A1F3C]">
             {formatInr(product.priceInr)}
           </p>
         </div>
@@ -356,7 +357,7 @@ export function ProductDetailPage() {
           type="button"
           disabled={outOfStock}
           onClick={handleAddToCart}
-          className="px-5 py-2 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#4B041B]"
+          className="px-5 py-1.5 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer hover:bg-[#4B041B]"
         >
           {outOfStock ? 'Sold Out' : addedFeedback ? 'Added' : 'Add to Bag'}
         </button>

@@ -1,6 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Lock, QrCode, Smartphone, CreditCard } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  Lock,
+  QrCode,
+  RefreshCw,
+  Smartphone,
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
   calculateCartTotals,
@@ -16,7 +24,10 @@ import {
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on?: (event: string, callback: (response: { error?: { description?: string; reason?: string } }) => void) => void;
+    };
   }
 }
 
@@ -47,45 +58,21 @@ function loadRazorpayScript(): Promise<boolean> {
       resolve(true);
       return;
     }
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
     document.body.appendChild(script);
   });
-}
-
-function DeterministicQrGraphic({ seed }: { seed: string }) {
-  const size = 15;
-  const cells: boolean[] = [];
-  for (let i = 0; i < size * size; i++) {
-    const code = seed.charCodeAt(i % seed.length) || 65;
-    const r = Math.floor(i / size);
-    const c = i % size;
-    const isCorner =
-      (r < 4 && c < 4) || (r < 4 && c >= size - 4) || (r >= size - 4 && c < 4);
-    cells.push(isCorner ? (r + c) % 2 === 0 || r === 0 || c === 0 : ((code + r * 7 + c * 13) % 3) === 0);
-  }
-  return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      className="w-36 h-36 rounded-xl border border-[#670626]/20 bg-white p-2.5"
-      aria-label="Sandbox UPI QR preview"
-    >
-      {cells.map((filled, idx) =>
-        filled ? (
-          <rect
-            key={idx}
-            x={idx % size}
-            y={Math.floor(idx / size)}
-            width="1"
-            height="1"
-            fill="#670626"
-          />
-        ) : null,
-      )}
-    </svg>
-  );
 }
 
 export function CheckoutPage() {
@@ -97,6 +84,7 @@ export function CheckoutPage() {
     setAppliedDiscount,
     clearCart,
     razorpayConfigured,
+    razorpayMode,
     refreshStorefront,
   } = useStore();
 
@@ -127,15 +115,117 @@ export function CheckoutPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const ACTIVE_SESSION_KEY = 'tapdilli_active_rzp_session';
+
+  const [pendingLiveSession, setPendingLiveSession] = useState<{
+    orderNumber: string;
+    razorpayOrderId: string;
+    checkoutToken: string;
+    totalInr: number;
+  } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(ACTIVE_SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        orderNumber?: string;
+        razorpayOrderId?: string;
+        checkoutToken?: string;
+        totalInr?: number;
+        createdAt?: number;
+      };
+      if (
+        !parsed.orderNumber ||
+        !parsed.razorpayOrderId ||
+        !parsed.totalInr ||
+        (parsed.createdAt && Date.now() - parsed.createdAt > 60 * 60 * 1000)
+      ) {
+        sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+        return null;
+      }
+      return {
+        orderNumber: parsed.orderNumber,
+        razorpayOrderId: parsed.razorpayOrderId,
+        checkoutToken: parsed.checkoutToken || '',
+        totalInr: parsed.totalInr,
+      };
+    } catch {
+      return null;
+    }
+  });
+  const [checkingLiveStatus, setCheckingLiveStatus] = useState(false);
+
+  const persistPendingSession = (
+    session: {
+      orderNumber: string;
+      razorpayOrderId: string;
+      checkoutToken: string;
+      totalInr: number;
+    } | null,
+  ) => {
+    setPendingLiveSession(session);
+    try {
+      if (session) {
+        sessionStorage.setItem(
+          ACTIVE_SESSION_KEY,
+          JSON.stringify({ ...session, createdAt: Date.now() }),
+        );
+      } else {
+        sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   const [sandboxSession, setSandboxSession] = useState<{
     orderNumber: string;
     checkoutToken: string;
-    upiUri: string;
     totalInr: number;
   } | null>(null);
   const [confirmingSandbox, setConfirmingSandbox] = useState(false);
 
-  if (cart.length === 0 && !sandboxSession) {
+  // Automatically poll Razorpay order status when returning from UPI app-switch or modal dismiss
+  useEffect(() => {
+    if (!pendingLiveSession) return;
+    let active = true;
+    let attempts = 0;
+
+    const poll = async () => {
+      if (!active || attempts >= 24) return;
+      attempts += 1;
+      try {
+        const res = await fetch('/api/checkout/verify-payment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            checkoutToken: pendingLiveSession.checkoutToken,
+          }),
+        });
+        if (!active) return;
+        if (res.status === 200 || res.status === 201) {
+          const data = await res.json();
+          if (data.order) {
+            persistPendingSession(null);
+            clearCart();
+            await refreshStorefront();
+            navigate(`/order-confirmation/${data.order.orderNumber}`, {
+              state: { order: data.order },
+            });
+          }
+        }
+      } catch {
+        // Retry silently on next tick
+      }
+    };
+
+    const timer = window.setInterval(poll, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [pendingLiveSession, clearCart, refreshStorefront, navigate]);
+
+  if (cart.length === 0 && !sandboxSession && !pendingLiveSession) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-20 text-center">
         <div className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-10">
@@ -235,6 +325,7 @@ export function CheckoutPage() {
         if (!loaded || !window.Razorpay) {
           throw new Error('Unable to load Razorpay Checkout.');
         }
+
         const rzp = new window.Razorpay({
           key: data.keyId,
           amount: data.amountPaise,
@@ -248,11 +339,26 @@ export function CheckoutPage() {
             email: customerEmail || undefined,
           },
           theme: { color: '#670626' },
+          modal: {
+            ondismiss: () => {
+              setSubmitError(
+                'Payment window closed before completion. If you already paid, we are checking your status automatically below.',
+              );
+              persistPendingSession({
+                orderNumber: data.orderNumber,
+                razorpayOrderId: data.razorpayOrderId,
+                checkoutToken: data.checkoutToken,
+                totalInr: data.totals.totalInr,
+              });
+            },
+          },
           handler: async (response: {
             razorpay_order_id: string;
             razorpay_payment_id: string;
             razorpay_signature: string;
           }) => {
+            persistPendingSession(null);
+            setSubmitError(null);
             const verifyRes = await fetch('/api/checkout/verify-payment', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -273,12 +379,26 @@ export function CheckoutPage() {
             });
           },
         });
+        rzp.on?.('payment.failed', (failure) => {
+          persistPendingSession(null);
+          const msg =
+            failure?.error?.description ||
+            failure?.error?.reason ||
+            'Payment failed. Please try another payment method.';
+          setSubmitError(msg);
+        });
+        // Persist before opening modal so mobile UPI app-switches resume polling automatically
+        persistPendingSession({
+          orderNumber: data.orderNumber,
+          razorpayOrderId: data.razorpayOrderId,
+          checkoutToken: data.checkoutToken,
+          totalInr: data.totals.totalInr,
+        });
         rzp.open();
       } else {
         setSandboxSession({
           orderNumber: data.orderNumber,
           checkoutToken: data.checkoutToken,
-          upiUri: data.upiUri,
           totalInr: data.totals.totalInr,
         });
       }
@@ -286,6 +406,37 @@ export function CheckoutPage() {
       setSubmitError(err instanceof Error ? err.message : 'Checkout failed.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCheckLivePaymentNow = async () => {
+    if (!pendingLiveSession) return;
+    setCheckingLiveStatus(true);
+    setSubmitError(null);
+    try {
+      const res = await fetch('/api/checkout/verify-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkoutToken: pendingLiveSession.checkoutToken }),
+      });
+      const data = await res.json();
+      if (res.status === 202) {
+        setSubmitError('Payment is still pending. We will confirm automatically as soon as Razorpay receives it.');
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to verify payment status.');
+      }
+      persistPendingSession(null);
+      clearCart();
+      await refreshStorefront();
+      navigate(`/order-confirmation/${data.order.orderNumber}`, {
+        state: { order: data.order },
+      });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to check payment status.');
+    } finally {
+      setCheckingLiveStatus(false);
     }
   };
 
@@ -319,25 +470,29 @@ export function CheckoutPage() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
       <Link
         to="/shop"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#670626] hover:underline mb-6"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#670626] hover:underline mb-5 sm:mb-6"
       >
         <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
         <span>Continue Shopping</span>
       </Link>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        {/* Left: Shipping & Payment */}
-        <div className="lg:col-span-7 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 sm:p-8 text-[#670626]">
-          <div className="flex items-center justify-between border-b border-[#670626]/15 pb-4 mb-6">
-            <h1 className="font-display text-2xl font-semibold tracking-tight">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-start">
+        {/* Left: Shipping & Razorpay Payment */}
+        <div className="lg:col-span-7 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-8 text-[#670626]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#670626]/15 pb-4 mb-6">
+            <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight">
               Checkout & UPI Payment
             </h1>
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#7A1F3C] font-medium">
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#7A1F3C] font-medium whitespace-nowrap">
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-              {razorpayConfigured ? 'Razorpay Secured' : 'Razorpay Sandbox Mode'}
+              {razorpayMode === 'live'
+                ? 'Razorpay Live Secured'
+                : razorpayConfigured
+                  ? 'Razorpay Test Mode'
+                  : 'Razorpay Sandbox Preview'}
             </span>
           </div>
 
@@ -347,40 +502,82 @@ export function CheckoutPage() {
             </div>
           )}
 
-          {sandboxSession ? (
+          {pendingLiveSession ? (
+            <div className="space-y-5">
+              <div className="p-4 rounded-xl bg-[#FFDDE2]/45 border border-[#670626]/15 space-y-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#670626] flex items-center gap-2">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  Listening for Automatic Razorpay Confirmation
+                </p>
+                <p className="text-sm text-[#4E0A20]">
+                  We are automatically checking payment status for Order{' '}
+                  <span className="font-mono-tabular font-semibold">
+                    {pendingLiveSession.orderNumber}
+                  </span>{' '}
+                  ({formatInr(pendingLiveSession.totalInr)}). The page will confirm as soon as your payment completes.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
+                <button
+                  type="button"
+                  disabled={checkingLiveStatus}
+                  onClick={handleCheckLivePaymentNow}
+                  className="px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{checkingLiveStatus ? 'Checking...' : 'Check Status Now'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    persistPendingSession(null);
+                    setSubmitError(null);
+                  }}
+                  className="px-5 py-3 rounded-full bg-white border border-[#670626]/25 text-sm text-[#670626] hover:border-[#670626] cursor-pointer"
+                >
+                  Retry Checkout
+                </button>
+              </div>
+            </div>
+          ) : sandboxSession ? (
             <div className="space-y-6">
               <div className="p-4 rounded-xl bg-[#FFDDE2]/45 border border-[#670626]/15 space-y-1">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
                   Razorpay Sandbox / Test UPI Verification
                 </p>
                 <p className="text-sm text-[#4E0A20]">
-                  Live Razorpay credentials are not configured yet. Verify this order in Sandbox Mode for{' '}
+                  Live Razorpay keys are not configured yet. Once you add your Razorpay Key ID & Secret in Settings → Secrets, customers get automatic real-time UPI QR (FamPay, GPay, PhonePe, Paytm) & Card verification for Order{' '}
                   <span className="font-mono-tabular font-semibold">{sandboxSession.orderNumber}</span>{' '}
                   ({formatInr(sandboxSession.totalInr)}).
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center gap-6 bg-white/85 border border-[#670626]/15 rounded-2xl p-5">
-                <DeterministicQrGraphic seed={sandboxSession.upiUri} />
-                <div className="space-y-2 text-sm">
+              <div className="flex flex-col sm:flex-row items-center gap-6 bg-white/90 border border-[#670626]/15 rounded-2xl p-5">
+                <div className="w-32 h-32 rounded-xl border border-dashed border-[#670626]/30 bg-[#FFF5F7] flex flex-col items-center justify-center gap-1.5 text-center px-3 shrink-0">
+                  <QrCode className="w-9 h-9 text-[#670626]/45" aria-hidden="true" />
+                  <span className="text-[11px] font-medium text-[#670626]/75 leading-tight">
+                    Preview Only (Not Scannable)
+                  </span>
+                </div>
+                <div className="space-y-2 text-sm min-w-0">
                   <p className="font-semibold text-[#670626]">
                     {paymentMethod} · Test Gateway Session
                   </p>
-                  <p className="text-xs text-[#4E0A20] break-all font-mono-tabular">
-                    {sandboxSession.upiUri}
+                  <p className="text-xs text-[#4E0A20]">
+                    No real UPI ID is generated in Sandbox Mode, so do not try to pay this preview with FamPay or other real UPI apps. Real FamPay/UPI QR payments activate automatically once live Razorpay keys are configured.
                   </p>
                   <p className="text-xs text-[#7A1F3C]">
-                    Orders are only created in PostgreSQL after backend payment verification completes.
+                    Orders are only created in PostgreSQL after verified payment confirmation.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
                 <button
                   type="button"
                   disabled={confirmingSandbox}
                   onClick={handleConfirmSandboxPayment}
-                  className="px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer inline-flex items-center gap-2"
+                  className="px-6 py-3 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   <span>
@@ -564,7 +761,7 @@ export function CheckoutPage() {
 
                 {/* Delivery Region / Shipping Fee Tier */}
                 <div className="sm:col-span-2 pt-2 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
                       Delivery Region & Shipping Fee
                     </p>
@@ -622,7 +819,7 @@ export function CheckoutPage() {
               {/* Payment Method */}
               <div className="pt-4 border-t border-[#670626]/15 space-y-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#670626]">
-                  Payment Method
+                  Payment Method (Auto-Verified via Razorpay)
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
@@ -656,7 +853,7 @@ export function CheckoutPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3.5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-semibold hover:bg-[#4B041B] transition-colors cursor-pointer"
+                className="w-full py-3.5 px-5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-semibold hover:bg-[#4B041B] transition-colors cursor-pointer text-center"
               >
                 {submitting
                   ? 'Preparing Payment...'
@@ -667,7 +864,7 @@ export function CheckoutPage() {
         </div>
 
         {/* Right: Order Summary */}
-        <aside className="lg:col-span-5 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 sm:p-8 space-y-5 text-[#670626]">
+        <aside className="lg:col-span-5 lg:sticky lg:top-20 bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-8 space-y-5 text-[#670626]">
           <h2 className="font-display text-lg font-semibold border-b border-[#670626]/15 pb-3">
             Order Summary
           </h2>
@@ -722,12 +919,12 @@ export function CheckoutPage() {
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value)}
               placeholder="Discount code (TAP10)"
-              className="flex-1 bg-white border border-[#670626]/25 rounded-full px-4 py-2 text-xs uppercase font-mono-tabular text-[#670626] placeholder:text-[#7A1F3C]/70 focus:outline-none focus:border-[#670626]"
+              className="flex-1 min-w-0 bg-white border border-[#670626]/25 rounded-full px-4 py-2 text-xs uppercase font-mono-tabular text-[#670626] placeholder:text-[#7A1F3C]/70 focus:outline-none focus:border-[#670626]"
             />
             <button
               type="button"
               onClick={handleApplyDiscount}
-              className="px-5 py-2 rounded-full border border-[#670626] text-xs font-medium text-[#670626] hover:bg-[#670626] hover:text-[#FFF5F7] transition-colors cursor-pointer"
+              className="px-4 sm:px-5 py-2 rounded-full border border-[#670626] text-xs font-medium text-[#670626] hover:bg-[#670626] hover:text-[#FFF5F7] transition-colors cursor-pointer shrink-0"
             >
               Apply
             </button>

@@ -13,6 +13,7 @@
   html,
   body {
     scroll-behavior: smooth;
+    overflow-x: clip;
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
     font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;

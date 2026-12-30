@@ -56,7 +56,7 @@ export function PolicyPage() {
         },
         {
           heading: 'Payment Security',
-          body: 'All UPI and card transactions are processed through Razorpay. TAPDILLI never stores raw UPI PINs, card numbers, or banking credentials.',
+          body: 'All UPI (including FamPay, Google Pay, PhonePe, and Paytm) and card transactions are automatically verified and processed through Razorpay. TAPDILLI never stores raw UPI PINs, card numbers, or banking credentials.',
         },
       ],
     },

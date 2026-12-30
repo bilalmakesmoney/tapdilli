@@ -315,6 +315,9 @@ function applyDefaults(tableName: string, input: Row, nextId: number): Row {
         announcementActive: true,
         shippingFeeInr: 49,
         freeShippingThresholdInr: 399,
+        upiId: '',
+        upiPayeeName: 'TAPDILLI',
+        upiQrImageUrl: null,
         updatedAt: now,
         ...base,
       };

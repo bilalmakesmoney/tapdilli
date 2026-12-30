@@ -38,6 +38,7 @@ interface StorefrontCachePayload {
   reviews: Review[];
   tutorialVideos: TutorialVideo[];
   razorpayConfigured: boolean;
+  razorpayMode?: 'live' | 'test' | 'unconfigured';
 }
 
 function readStoredStorefront(): StorefrontCachePayload | null {
@@ -76,6 +77,7 @@ interface StoreContextValue {
   reviews: Review[];
   tutorialVideos: TutorialVideo[];
   razorpayConfigured: boolean;
+  razorpayMode: 'live' | 'test' | 'unconfigured';
   cart: CartItem[];
   cartCount: number;
   cartOpen: boolean;
@@ -124,6 +126,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [razorpayConfigured, setRazorpayConfigured] = useState(
     () => Boolean(initialCache?.razorpayConfigured),
   );
+  const [razorpayMode, setRazorpayMode] = useState<'live' | 'test' | 'unconfigured'>(
+    () => initialCache?.razorpayMode ?? (initialCache?.razorpayConfigured ? 'live' : 'unconfigured'),
+  );
 
   const [cart, setCart] = useState<CartItem[]>(() => readStoredCart());
   const [cartOpen, setCartOpen] = useState(false);
@@ -156,6 +161,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         reviews: data.reviews ?? [],
         tutorialVideos: data.tutorialVideos ?? [],
         razorpayConfigured: Boolean(data.razorpayConfigured),
+        razorpayMode:
+          data.razorpayMode === 'live' || data.razorpayMode === 'test' || data.razorpayMode === 'unconfigured'
+            ? data.razorpayMode
+            : data.razorpayConfigured
+              ? 'live'
+              : 'unconfigured',
       };
       setSettings(nextPayload.settings);
       setCategories(nextPayload.categories);
@@ -165,6 +176,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setReviews(nextPayload.reviews);
       setTutorialVideos(nextPayload.tutorialVideos);
       setRazorpayConfigured(nextPayload.razorpayConfigured);
+      setRazorpayMode(nextPayload.razorpayMode ?? 'unconfigured');
       try {
         localStorage.setItem(STOREFRONT_CACHE_KEY, JSON.stringify(nextPayload));
       } catch {
@@ -327,6 +339,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reviews,
     tutorialVideos,
     razorpayConfigured,
+    razorpayMode,
     cart,
     cartCount,
     cartOpen,

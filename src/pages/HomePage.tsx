@@ -185,42 +185,42 @@ export function HomePage() {
     <div>
       {/* 1. Framed Editorial Hero Section on #FFBDC5 Blush Canvas */}
       <section className="border-b border-[#670626]/15 bg-[#FFBDC5]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-5 flex flex-col justify-center">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7A1F3C]">
               Delhi NCR · Custom Transit Skins
             </p>
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.55rem] font-semibold tracking-tight text-[#670626] leading-[1.04] mt-4 headline-balance">
+            <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.55rem] font-semibold tracking-tight text-[#670626] leading-[1.06] mt-3 sm:mt-4 headline-balance">
               {heroHeading}
             </h1>
-            <p className="text-base text-[#4E0A20] leading-relaxed mt-5 max-w-md">
+            <p className="text-sm sm:text-base text-[#4E0A20] leading-relaxed mt-4 sm:mt-5 max-w-md">
               {heroSubheading}
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
               <Link
                 to="/shop"
-                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-[#670626] text-[#FFF5F7] text-sm font-medium hover:bg-[#4B041B] transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Explore Collection</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
               <Link
                 to="/how-to-apply"
-                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#FFF5F7]/85 border border-[#670626]/30 text-[#670626] text-sm font-medium hover:border-[#670626] hover:bg-[#FFF5F7] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-[#FFF5F7]/85 border border-[#670626]/30 text-[#670626] text-sm font-medium hover:border-[#670626] hover:bg-[#FFF5F7] transition-colors whitespace-nowrap shrink-0"
               >
                 How It Works
               </Link>
             </div>
-            <div className="mt-5">
+            <div className="mt-4 sm:mt-5">
               <a
                 href="#custom-skin-studio"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#670626] hover:underline"
               >
                 <span>Or upload your own image onto a metro card</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </a>
             </div>
-            <div className="mt-9 pt-6 border-t border-[#670626]/15 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#4E0A20] font-medium">
+            <div className="mt-7 sm:mt-9 pt-5 sm:pt-6 border-t border-[#670626]/15 flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1.5 text-xs text-[#4E0A20] font-medium">
               <span className="whitespace-nowrap">0.18mm Matte Vinyl</span>
               <span aria-hidden="true" className="text-[#7A1F3C]">·</span>
               <span className="whitespace-nowrap">Zero Tap Interference</span>
@@ -248,7 +248,7 @@ export function HomePage() {
       <CustomSkinStudio />
 
       {/* 3. Featured Collections */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
@@ -339,7 +339,7 @@ export function HomePage() {
       </section>
 
       {/* 4. Trending & Bestselling Skins */}
-      <section className="bg-[#FFF5F7] border-y border-[#670626]/15 py-16 sm:py-20">
+      <section className="bg-[#FFF5F7] border-y border-[#670626]/15 py-12 sm:py-16 lg:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
@@ -379,8 +379,8 @@ export function HomePage() {
       </section>
 
       {/* 5. Why TAPDILLI? + How It Works */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
           <div className="lg:col-span-6 space-y-6">
             <div>
               <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
@@ -497,7 +497,7 @@ export function HomePage() {
       </section>
 
       {/* 6. Genuine Customer Reviews */}
-      <section className="bg-[#FFF5F7] border-y border-[#670626]/15 py-16 sm:py-20">
+      <section className="bg-[#FFF5F7] border-y border-[#670626]/15 py-12 sm:py-16 lg:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
@@ -806,7 +806,7 @@ export function HomePage() {
       </section>
 
       {/* 7. Instagram Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
@@ -820,7 +820,7 @@ export function HomePage() {
             href={instagramUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#670626] text-[#FFF5F7] text-xs font-medium hover:bg-[#4B041B] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Instagram className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Follow @tapdillil</span>
@@ -828,7 +828,7 @@ export function HomePage() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
@@ -894,7 +894,7 @@ export function HomePage() {
       </section>
 
       {/* 8. FAQ Accordion */}
-      <section className="bg-[#FFF5F7] border-y border-[#670626]/15 py-16 sm:py-20">
+      <section className="bg-[#FFF5F7] border-y border-[#670626]/15 py-12 sm:py-16 lg:py-20">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
           <div className="text-center mb-10">
             <p className="text-xs uppercase tracking-[0.18em] text-[#7A1F3C] font-semibold">
@@ -939,19 +939,19 @@ export function HomePage() {
       </section>
 
       {/* 9. Final Closing CTA */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16">
-        <div className="bg-[#670626] text-[#FFF5F7] rounded-2xl px-6 sm:px-12 py-14 sm:py-16 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-16">
+        <div className="bg-[#670626] text-[#FFF5F7] rounded-2xl px-5 sm:px-10 lg:px-12 py-10 sm:py-14 lg:py-16 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 sm:gap-8">
           <div className="max-w-xl">
             <p className="text-xs uppercase tracking-[0.18em] text-[#FFBDC5] font-semibold">
               Everyday Commute Elevated
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight mt-2 headline-balance">
+            <h2 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight mt-2 headline-balance">
               Give your metro card a little personality.
             </h2>
           </div>
           <Link
             to="/shop"
-            className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#FFBDC5] text-[#670626] text-sm font-semibold hover:bg-[#FFF5F7] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-[#FFBDC5] text-[#670626] text-sm font-semibold hover:bg-[#FFF5F7] transition-colors whitespace-nowrap shrink-0 w-full sm:w-auto"
           >
             <span>Explore Metro Skins</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -961,14 +961,14 @@ export function HomePage() {
 
       {lightboxReview && lightboxReview.imageUrl && (
         <div
-          className="fixed inset-0 z-50 bg-[#110408]/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#110408]/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Customer review screenshot preview"
           onClick={() => setLightboxReview(null)}
         >
           <div
-            className="relative max-w-lg w-full rounded-2xl bg-[#FFF5F7] border border-[#670626]/25 p-4 sm:p-5 space-y-3 shadow-2xl"
+            className="relative max-w-lg w-full max-h-[92vh] overflow-y-auto rounded-2xl bg-[#FFF5F7] border border-[#670626]/25 p-4 sm:p-5 space-y-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -991,7 +991,7 @@ export function HomePage() {
                 type="button"
                 onClick={() => setLightboxReview(null)}
                 aria-label="Close review preview"
-                className="p-1.5 rounded-full border border-[#670626]/20 text-[#670626] hover:bg-[#FFBDC5]/40 cursor-pointer shrink-0"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full border border-[#670626]/20 text-[#670626] hover:bg-[#FFBDC5]/40 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1010,7 +1010,7 @@ export function HomePage() {
                       }
                     }}
                     aria-label="Previous review screenshot"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFF5F7]/90 text-[#670626] flex items-center justify-center hover:bg-white shadow cursor-pointer"
+                    className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFF5F7]/90 text-[#670626] flex items-center justify-center hover:bg-white shadow cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -1023,7 +1023,7 @@ export function HomePage() {
                       }
                     }}
                     aria-label="Next review screenshot"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFF5F7]/90 text-[#670626] flex items-center justify-center hover:bg-white shadow cursor-pointer"
+                    className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#FFF5F7]/90 text-[#670626] flex items-center justify-center hover:bg-white shadow cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -1032,7 +1032,7 @@ export function HomePage() {
               <img
                 src={lightboxReview.imageUrl}
                 alt={`Review screenshot${lightboxReview.productName ? ` for ${lightboxReview.productName}` : ''}`}
-                className="max-h-[70vh] w-auto object-contain rounded-lg"
+                className="max-h-[56vh] sm:max-h-[68vh] w-auto object-contain rounded-lg"
               />
             </div>
             <p className="text-sm text-[#4E0A20] leading-relaxed">

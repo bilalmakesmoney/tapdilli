@@ -219,7 +219,7 @@ async function runSeed(): Promise<void> {
       {
         question: 'Do you offer prepaid payment?',
         answer:
-          'Yes, we accept instant UPI, UPI QR, and supported prepaid payment methods via Razorpay checkout.',
+          'Yes, we accept instant UPI (FamPay, Google Pay, PhonePe, Paytm), UPI QR, and card payments via Razorpay with automatic payment confirmation.',
         category: 'general',
         sortOrder: 6,
       },

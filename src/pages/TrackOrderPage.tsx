@@ -56,9 +56,9 @@ export function TrackOrderPage() {
 
       <form
         onSubmit={handleTrack}
-        className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-6 grid grid-cols-1 sm:grid-cols-12 gap-4 items-end"
+        className="bg-[#FFF5F7] border border-[#670626]/15 rounded-2xl p-4 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
       >
-        <div className="sm:col-span-5">
+        <div className="md:col-span-5">
           <label htmlFor="trk-id" className="block text-xs font-medium text-[#670626] mb-1">
             Order ID
           </label>
@@ -73,7 +73,7 @@ export function TrackOrderPage() {
           />
         </div>
 
-        <div className="sm:col-span-5">
+        <div className="md:col-span-5">
           <label htmlFor="trk-contact" className="block text-xs font-medium text-[#670626] mb-1">
             Mobile Number or Email
           </label>
@@ -88,7 +88,7 @@ export function TrackOrderPage() {
           />
         </div>
 
-        <div className="sm:col-span-2">
+        <div className="md:col-span-2">
           <button
             type="submit"
             disabled={loading}
@@ -121,18 +121,25 @@ export function TrackOrderPage() {
               </p>
             </div>
             <div className="text-left sm:text-right">
-              <p className="text-xs uppercase tracking-wider text-[#7A1F3C] font-semibold">Total Paid</p>
+              <p className="text-xs uppercase tracking-wider text-[#7A1F3C] font-semibold">
+                {order.paymentStatus === 'pending_verification' ? 'Order Total' : 'Total Paid'}
+              </p>
               <p className="font-mono-tabular text-lg font-semibold text-[#670626]">
                 {formatInr(order.totalInr)}
               </p>
-              <p className="text-xs text-[#7A1F3C] capitalize">
-                {order.paymentMethod} · {order.paymentStatus}
+              <p className="text-xs text-[#7A1F3C]">
+                {order.paymentMethod} ·{' '}
+                {order.paymentStatus === 'pending_verification'
+                  ? 'Pending Verification'
+                  : order.paymentStatus === 'rejected'
+                    ? 'Payment Not Verified'
+                    : 'Paid'}
               </p>
             </div>
           </div>
 
           {/* 6-Step Progress Timeline */}
-          <ol className="grid grid-cols-2 sm:grid-cols-6 gap-4">
+          <ol className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             {timeline.map((step, idx) => (
               <li key={step.key} className="space-y-2">
                 <div className="flex items-center gap-2">

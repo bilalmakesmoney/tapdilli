@@ -11,6 +11,9 @@ export interface SiteSettings {
   whatsappNumber: string;
   shippingFeeInr: number;
   freeShippingThresholdInr: number;
+  upiId: string;
+  upiPayeeName: string;
+  upiQrImageUrl: string | null;
 }
 
 export interface Category {

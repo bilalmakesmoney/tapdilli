@@ -88,7 +88,7 @@ export const orders = pgTable('orders', {
   discountInr: integer('discount_inr').notNull().default(0),
   totalInr: integer('total_inr').notNull(),
   paymentMethod: text('payment_method').notNull(),
-  paymentMode: text('payment_mode').notNull(), // 'razorpay_live' | 'razorpay_test'
+  paymentMode: text('payment_mode').notNull(), // 'upi_qr' (legacy: razorpay_* / paytm_*)
   paymentStatus: text('payment_status').notNull().default('paid'),
   razorpayOrderId: text('razorpay_order_id'),
   razorpayPaymentId: text('razorpay_payment_id'),
@@ -142,6 +142,9 @@ export const siteSettings = pgTable('site_settings', {
   whatsappNumber: text('whatsapp_number').notNull(),
   shippingFeeInr: integer('shipping_fee_inr').notNull().default(49),
   freeShippingThresholdInr: integer('free_shipping_threshold_inr').notNull().default(399),
+  upiId: text('upi_id').notNull().default(''),
+  upiPayeeName: text('upi_payee_name').notNull().default('TAPDILLI'),
+  upiQrImageUrl: text('upi_qr_image_url'),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
 
