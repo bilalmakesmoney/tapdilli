@@ -624,7 +624,7 @@ async function startServer() {
         discountRule,
       );
 
-      const paymentMethod = ['UPI', 'UPI QR', 'Card / NetBanking'].includes(
+      const paymentMethod = ['UPI', 'UPI QR', 'Card'].includes(
         String(body.paymentMethod),
       )
         ? String(body.paymentMethod)

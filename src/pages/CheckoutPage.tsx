@@ -96,7 +96,7 @@ export function CheckoutPage() {
   const [state, setState] = useState('Delhi');
   const [pinCode, setPinCode] = useState('');
   const [shippingZone, setShippingZone] = useState<ShippingZone>('delhi');
-  const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'UPI QR' | 'Card / NetBanking'>('UPI');
+  const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'UPI QR' | 'Card'>('UPI');
 
   const zoneShippingFeeInr = getShippingFeeForZone(
     shippingZone,
@@ -326,6 +326,7 @@ export function CheckoutPage() {
           throw new Error('Unable to load Razorpay Checkout.');
         }
 
+        const isCardFirst = paymentMethod === 'Card';
         const rzp = new window.Razorpay({
           key: data.keyId,
           amount: data.amountPaise,
@@ -337,6 +338,41 @@ export function CheckoutPage() {
             name: customerName,
             contact: validation.normalizedPhone,
             email: customerEmail || undefined,
+          },
+          remember_customer: false,
+          method: {
+            upi: true,
+            card: true,
+            netbanking: false,
+            wallet: false,
+            emi: false,
+            paylater: false,
+          },
+          config: {
+            display: {
+              blocks: {
+                upi_block: {
+                  name: 'Pay via UPI',
+                  instruments: [{ method: 'upi' }],
+                },
+                card_block: {
+                  name: 'Pay via Credit / Debit Card',
+                  instruments: [{ method: 'card', types: ['credit', 'debit'] }],
+                },
+              },
+              hide: [
+                { method: 'netbanking' },
+                { method: 'wallet' },
+                { method: 'emi' },
+                { method: 'paylater' },
+              ],
+              sequence: isCardFirst
+                ? ['block.card_block', 'block.upi_block']
+                : ['block.upi_block', 'block.card_block'],
+              preferences: {
+                show_default_blocks: false,
+              },
+            },
           },
           theme: { color: '#670626' },
           modal: {
@@ -825,7 +861,7 @@ export function CheckoutPage() {
                   {[
                     { id: 'UPI', label: 'UPI App', icon: Smartphone },
                     { id: 'UPI QR', label: 'UPI QR Scan', icon: QrCode },
-                    { id: 'Card / NetBanking', label: 'Card / NetBanking', icon: CreditCard },
+                    { id: 'Card', label: 'Card', icon: CreditCard },
                   ].map((m) => {
                     const Icon = m.icon;
                     const active = paymentMethod === m.id;
@@ -834,7 +870,7 @@ export function CheckoutPage() {
                         key={m.id}
                         type="button"
                         onClick={() =>
-                          setPaymentMethod(m.id as 'UPI' | 'UPI QR' | 'Card / NetBanking')
+                          setPaymentMethod(m.id as 'UPI' | 'UPI QR' | 'Card')
                         }
                         className={`p-3 rounded-xl border text-left flex items-center gap-2.5 text-xs font-medium cursor-pointer transition-colors ${
                           active
